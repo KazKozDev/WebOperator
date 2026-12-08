@@ -11,6 +11,8 @@ evals.
 
 ## [Unreleased]
 
+## [1.7.3] — 2026-12-08
+
 ### Added
 
 - `extract` with `refs="find"` and a `query` returns the best matching passages of a long page with their headings in one step. Before, locating a fact in a 47,000-character article meant reading it in nine consecutive chunks.
@@ -261,7 +263,8 @@ plan → act → verify loop, with local and remote model providers, scheduled
 tasks, history with inspectable traces, and an MCP bridge exposing the browser
 as a tool to external agents.
 
-[Unreleased]: https://github.com/KazKozDev/WebOperator/compare/v1.7.2...HEAD
+[Unreleased]: https://github.com/KazKozDev/WebOperator/compare/v1.7.3...HEAD
+[1.7.3]: https://github.com/KazKozDev/WebOperator/compare/v1.7.2...v1.7.3
 [1.7.2]: https://github.com/KazKozDev/WebOperator/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/KazKozDev/WebOperator/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/KazKozDev/WebOperator/compare/v1.6.1...v1.7.0
