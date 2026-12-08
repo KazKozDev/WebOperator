@@ -79,6 +79,74 @@ export function lastHeadingBefore(full: string, headings: string[], end: number)
   return last;
 }
 
+export interface FindMatch { offset: number; heading?: string; text: string }
+export interface FindResult { kind: 'find'; source: string; query: string; total: number; matches: FindMatch[]; note?: string }
+
+const FIND_MAX_MATCHES = 5;
+const FIND_PASSAGE_CHARS = 600;
+
+// "mayors" must find "mayor": compare on a prefix, which also absorbs plurals and -ed/-ing.
+function findStem(word: string): string {
+  return word.length >= 6 ? word.slice(0, word.length - 2) : word;
+}
+
+/**
+ * The passages of a long text that best answer a query, in reading order.
+ *
+ * Reading a 47,000-character article chunk by chunk to find one section costs eight steps and
+ * most of the context; this costs one. A paragraph scores by how many distinct query words it
+ * holds, with a bonus for the exact phrase, and a passage is cut around its first hit so the
+ * evidence stays short. Offsets let the caller continue a normal chunk read from a hit.
+ */
+export function findMatches(full: string, query: string, headings: string[] = []): { matches: FindMatch[]; total: number } {
+  const phrase = query.trim().toLowerCase();
+  const words = [...new Set(phrase.split(/[^\p{L}\p{N}]+/u).filter(w => w.length >= 3).map(findStem))];
+  if (!phrase) return { matches: [], total: 0 };
+
+  const scored: Array<FindMatch & { score: number }> = [];
+  let cursor = 0;
+  for (const paragraph of full.split('\n')) {
+    const start = cursor;
+    cursor += paragraph.length + 1;
+    if (paragraph.trim().length < 3) continue;
+    const lower = paragraph.toLowerCase();
+    const first = words.length ? words.map(w => lower.indexOf(w)).filter(i => i >= 0).sort((a, b) => a - b)[0] : lower.indexOf(phrase);
+    const hits = words.length ? words.filter(w => lower.includes(w)).length : (first >= 0 ? 1 : 0);
+    const exact = lower.indexOf(phrase);
+    if (!hits && exact < 0) continue;
+    const score = hits + (exact >= 0 ? words.length + 1 : 0);
+    // Keep a passage that holds at least half of the words; a lone common word is noise.
+    if (words.length > 1 && hits < Math.ceil(words.length / 2) && exact < 0) continue;
+    const at = exact >= 0 ? exact : Math.max(0, first);
+    const from = Math.max(0, at - Math.floor(FIND_PASSAGE_CHARS / 4));
+    const text = paragraph.slice(from, from + FIND_PASSAGE_CHARS).trim();
+    const offset = start + from;
+    scored.push({ offset, text, score, heading: lastHeadingBefore(full, headings, offset + 1) });
+  }
+  const best = scored.sort((a, b) => b.score - a.score || a.offset - b.offset).slice(0, FIND_MAX_MATCHES);
+  return {
+    total: scored.length,
+    matches: best.sort((a, b) => a.offset - b.offset).map(({ score: _score, heading, ...m }) => ({ ...m, ...(heading ? { heading } : {}) })),
+  };
+}
+
+export function findInPage(args: Record<string, unknown>): FindResult {
+  const query = String(args.query ?? '').trim();
+  if (!query) throw new Error('find needs a query: the words you are looking for on this page');
+  const selector = typeof args.selector === 'string' ? args.selector.trim() : '';
+  const scope = document.querySelector<HTMLElement>('[role="main"],main') ?? document.body;
+  const article = selector ? document.querySelector<HTMLElement>(selector) : scope.querySelector<HTMLElement>('article') ?? scope;
+  if (!article) throw new Error('Text container not found');
+  const full = article.innerText;
+  const headings = [...article.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6,[role="heading"]')]
+    .map(h => h.innerText.trim()).filter(Boolean);
+  const { matches, total } = findMatches(full, query, headings);
+  return {
+    kind: 'find', source: location.href, query, total, matches,
+    ...(matches.length ? {} : { note: 'No passage on this page matches. Try other words, scroll to load more, or search elsewhere.' }),
+  };
+}
+
 let listScroller: HTMLElement | undefined;
 
 export function collectionScroller(): HTMLElement | undefined {

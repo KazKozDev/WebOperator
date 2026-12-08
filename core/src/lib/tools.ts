@@ -276,11 +276,12 @@ export const AGENT_TOOLS: OllamaToolDef[] = [
     type: 'function',
     function: {
       name: 'extract',
-      description: 'Extract data from the page and return to the user as a partial result. Pass comma-separated refs of interactive elements, refs="visible" for visible page text, or refs="all" for a short body preview. For bulk lists use refs="rows" before each page change or scroll; for whole articles repeat refs="chunk" until all characters are saved.',
+      description: 'Extract data from the page and return to the user as a partial result. Pass comma-separated refs of interactive elements, refs="visible" for visible page text, or refs="all" for a short body preview. For bulk lists use refs="rows" before each page change or scroll; for whole articles repeat refs="chunk" until all characters are saved. To locate something on a long page, use refs="find" with query="words to look for": it returns the best matching passages with their headings in one step, so do not read the page chunk by chunk to hunt for a fact.',
       parameters: {
         type: 'object',
         properties: {
-          refs: { type: 'string', description: 'comma-separated refs, "visible", "all", "rows", or "chunk"' },
+          refs: { type: 'string', description: 'comma-separated refs, "visible", "all", "rows", "chunk", or "find"' },
+          query: { type: 'string', description: 'With refs="find": the words to look for on the page, e.g. "early life born".' },
           selector: { type: 'string', description: 'Optional CSS selector for individual list records or the article container.' },
           target: { type: 'integer', description: 'Total number of list records explicitly requested across all pages.' },
           note: { type: 'string', description: 'explanation — what is being extracted' },

@@ -11,6 +11,10 @@ evals.
 
 ## [Unreleased]
 
+### Added
+
+- `extract` with `refs="find"` and a `query` returns the best matching passages of a long page with their headings in one step. Before, locating a fact in a 47,000-character article meant reading it in nine consecutive chunks.
+
 ### Fixed
 
 - `set_task_plan` accepts the plan as an array, as unnumbered lines or as one numbered line, trims a plan longer than five steps and tops up a one-step plan. Before, any of these was rejected, and a trace showed eight rejected plans in a row, each costing a model call.

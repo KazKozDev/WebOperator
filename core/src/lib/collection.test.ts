@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyBatch, chunkEnd, collectionFollowUp, compactRows, incomplete, lastHeadingBefore, mergeCollection, parseRange, progress, type Collection } from './collection';
+import { applyBatch, chunkEnd, collectionFollowUp, compactRows, findMatches, incomplete, lastHeadingBefore, mergeCollection, parseRange, progress, type Collection } from './collection';
 const fresh = (): Collection => ({ rows: [], pages: [], documents: [] });
 const rows = (first: number, last: number) => Array.from({ length: last-first+1 }, (_, i) => ({key: String(first+i), text: 'Item ' + (first+i)}));
 describe('persistent collection', () => {
@@ -183,5 +183,34 @@ describe('target and model view', () => {
     expect(line.length).toBe(200);
     expect(line).toContain('Cost-Aware Agentic Feature Optimization');
     expect(line).not.toContain('\n');
+  });
+});
+
+describe('find in a long text', () => {
+  const filler = (n: number) => Array.from({ length: n }, (_, i) => `Filler paragraph ${i} about charts, tours and awards.`).join('\n');
+  const article = ['DJ Khaled', 'Early life', 'Khaled was born in New Orleans, Louisiana, to Palestinian parents.', filler(80), 'Career', 'In 2006 he released his debut album Listen.', filler(80), 'Discography'].join('\n');
+  const headings = ['DJ Khaled', 'Early life', 'Career', 'Discography'];
+
+  it('returns the passage with its heading instead of the whole text', () => {
+    const { matches } = findMatches(article, 'where was he born', headings);
+    expect(matches[0].text).toContain('born in New Orleans');
+    expect(matches[0].heading).toBe('Early life');
+    expect(article.slice(matches[0].offset, matches[0].offset + 20)).toBe(matches[0].text.slice(0, 20));
+  });
+
+  it('matches inflected words and ranks the exact phrase first', () => {
+    expect(findMatches('The mayors of the city met.\nNo hits here.', 'mayor').matches).toHaveLength(1);
+    const { matches } = findMatches('a debut album was planned\nhis debut album Listen came out', 'debut album Listen');
+    expect(matches.map(m => m.text)).toContain('his debut album Listen came out');
+  });
+
+  it('keeps at most five passages in reading order and says nothing for no match', () => {
+    const many = Array.from({ length: 12 }, (_, i) => `Record ${i} mentions needle once`).join('\n');
+    const { matches, total } = findMatches(many, 'needle');
+    expect(matches).toHaveLength(5);
+    expect(total).toBe(12);
+    expect(matches.map(m => m.offset)).toEqual([...matches.map(m => m.offset)].sort((a, b) => a - b));
+    expect(findMatches(article, 'zeppelin quartz').matches).toEqual([]);
+    expect(findMatches(article, '  ').matches).toEqual([]);
   });
 });

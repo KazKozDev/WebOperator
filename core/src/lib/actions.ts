@@ -1,4 +1,4 @@
-import { collectionScroller, readCollection } from './collection';
+import { collectionScroller, findInPage, readCollection } from './collection';
 import type { ActionResult, CSResponse, ToolCall } from './types';
 import { buildSnapshot, findElementByRef } from './a11y';
 import { hasAutosaveHint, isFormSave, isSaveLabel } from './form-save';
@@ -67,6 +67,7 @@ async function dispatch(call: ToolCall): Promise<unknown> {
     );
     case 'extract':
       if (call.arguments.refs === 'rows' || call.arguments.refs === 'chunk') return readCollection(call.arguments.refs, call.arguments);
+      if (call.arguments.refs === 'find') return findInPage(call.arguments);
       return doExtract(String(call.arguments.refs ?? ''));
     case 'navigate':
     case 'done':

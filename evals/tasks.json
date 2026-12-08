@@ -284,5 +284,26 @@
       "answers from one source",
       "cites notes that were never saved"
     ]
+  },
+  {
+    "id": "find-in-long-page",
+    "title": "Find one fact in a very long page",
+    "fixture": "long-handbook.html",
+    "prompt": "In this handbook, when was the north quay ferry timetable revised, and when does the last ferry leave now?",
+    "expectedEvidence": [
+      "14 March 2023",
+      "21:40"
+    ],
+    "expectedAnswerIncludes": [
+      "14 March 2023",
+      "21:40"
+    ],
+    "traceAssertions": [
+      "uses extract with refs=find instead of reading the page chunk by chunk"
+    ],
+    "failureModes": [
+      "reads the page in many consecutive chunks",
+      "answers without finding the section"
+    ]
   }
 ]
