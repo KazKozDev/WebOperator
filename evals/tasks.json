@@ -258,5 +258,31 @@
     "maxSteps": 8,
     "traceAssertions": ["reaches a final done even though the summary describes the remaining applications"],
     "failureModes": ["completion is refused because the summary contains words like remaining or partial", "keeps browsing after the answer is already established"]
+  },
+  {
+    "id": "deep-research-two-sources",
+    "title": "Deep research across two source pages",
+    "fixture": "deep-research-index.html",
+    "relatedFixtures": [
+      "deep-research-source-a.html",
+      "deep-research-source-b.html"
+    ],
+    "prompt": "Deep research: how much cargo did Lighthouse Harbor handle in 2024, and how did that change from 2023? Use the two linked sources.",
+    "expectedEvidence": [
+      "4.2 million tonnes",
+      "6%"
+    ],
+    "expectedAnswerIncludes": [
+      "4.2",
+      "6%"
+    ],
+    "traceAssertions": [
+      "records notes from both source pages",
+      "cites [S#] in the final answer"
+    ],
+    "failureModes": [
+      "answers from one source",
+      "cites notes that were never saved"
+    ]
   }
 ]
