@@ -11,6 +11,10 @@ evals.
 
 ## [Unreleased]
 
+### Fixed
+
+- Planned tasks no longer swap a skill playbook into the system prompt at every step. Step descriptions matched a skill almost every time, so the prompt kept changing mid-task, which cost accuracy and made local models reprocess the whole prompt.
+
 ## [1.7.0] — 2026-12-08
 
 ### Added

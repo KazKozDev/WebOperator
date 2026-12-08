@@ -105,7 +105,6 @@ import {
   TabManager,
   buildOrchestrationPlanFromPlan,
   mirrorPlanProgress,
-  skillPromptForSubtask,
   planSummary as orchPlanSummary,
   planProgressLine,
   allSubtasksComplete,
@@ -265,7 +264,6 @@ export async function runTask(task: AgentTask, deps: AgentDeps): Promise<AgentTa
   }
 
 
-  const taskSystemPrompt = history[0].content;
   const taskSkills = new Set([...manualSkills, ...autoSkills]);
 
   // ── Orchestrator: always active ──
@@ -697,9 +695,6 @@ export async function runTask(task: AgentTask, deps: AgentDeps): Promise<AgentTa
         history.push(observationMsg);
         trackObservation(observationRefs, observationMsg, snapshotSummary(snapshot));
 
-        const stepSkill = settings.autoSkills !== false ? skillPromptForSubtask(orchPlan, customSkills, taskSkills) : '';
-        history[0].content = stepSkill ? taskSystemPrompt + '\n\nCURRENT SUBTASK SKILL:\n' + stepSkill : taskSystemPrompt;
-
         // ── Context compression: collapse old snapshots, fold older steps if over budget ──
         await enforceContextBudget(history, observationRefs, settings, stepModel, task, plan, orchPlan);
 
@@ -1078,7 +1073,7 @@ export async function runTask(task: AgentTask, deps: AgentDeps): Promise<AgentTa
         planWasSetByModel = true;
         if (!orchPlan) {
           // Checkpoint-restored tasks keep their restored orchestration plan.
-          orchPlan = buildOrchestrationPlanFromPlan(task.id, plan, customSkills);
+          orchPlan = buildOrchestrationPlanFromPlan(task.id, plan);
           if (orchPlan.subtasks[0]) {
             orchPlan.subtasks[0].status = 'running';
             orchPlan.status = 'running';

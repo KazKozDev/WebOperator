@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildOrchestrationPlanFromPlan, mirrorPlanProgress, skillPromptForSubtask, startSubtask } from './orchestrator';
+import { buildOrchestrationPlanFromPlan, mirrorPlanProgress, startSubtask } from './orchestrator';
 import type { AgentPlan, PlanStep } from './types';
 
 function plan(statuses: PlanStep['status'][]): AgentPlan {
@@ -34,21 +34,6 @@ describe('orchestrator plan derivation', () => {
     expect(orch.subtasks[0].status).toBe('done');
     expect(orch.subtasks[1].status).toBe('done');
     expect(orch.subtasks[2].status).toBe('running');
-  });
-
-  it('supplies only the running step skill and skips already loaded instructions', () => {
-    const steps = plan(['active', 'pending']);
-    steps.steps[0].description = 'заполни анкету';
-    steps.steps[1].description = 'Google Sheets';
-    const orch = buildOrchestrationPlanFromPlan('t1', steps);
-    expect(skillPromptForSubtask(orch, [], new Set())).toBe('');
-    startSubtask(orch, '1');
-    expect(skillPromptForSubtask(orch, [], new Set())).toContain('[SKILL: form-filler]');
-    startSubtask(orch, '2');
-    const prompt = skillPromptForSubtask(orch, [], new Set());
-    expect(prompt).toContain('[SKILL: google-sheets]');
-    expect(prompt).not.toContain('[SKILL: form-filler]');
-    expect(skillPromptForSubtask(orch, [], new Set(['google-sheets']))).toBe('');
   });
 
   it('marks the orchestration plan done when all steps complete', () => {

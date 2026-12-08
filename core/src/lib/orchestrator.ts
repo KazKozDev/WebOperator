@@ -6,8 +6,8 @@ import type {
   Subtask,
   TabContext,
 } from './orchestrator-types';
-import type { AgentPlan, CustomSkillDefinition, SkillId } from './types';
-import { classifyTask, getSkill } from './skills';
+import type { AgentPlan, SkillId } from './types';
+import { classifyTask } from './skills';
 
 // ── Tab Manager ───────────────────────────────────────────────────────
 
@@ -189,10 +189,10 @@ export class CheckpointManager {
 // The orchestration plan is derived from the accepted set_task_plan tool call,
 // never parsed out of free-form model reasoning: plan steps and subtasks are
 // 1:1 by index, so there is a single source of truth for task structure.
-export function buildOrchestrationPlanFromPlan(taskId: string, plan: AgentPlan, customSkills: CustomSkillDefinition[] = []): OrchestrationPlan {
+export function buildOrchestrationPlanFromPlan(taskId: string, plan: AgentPlan): OrchestrationPlan {
   const decomposition: DecompositionResult = {
     subtasks: plan.steps.map((step) => {
-      const classified = classifyTask(step.description, customSkills);
+      const classified = classifyTask(step.description);
       return {
         index: step.index,
         description: step.description,
@@ -378,20 +378,6 @@ export function markSubtaskFailed(plan: OrchestrationPlan, subtaskId: string, er
     st.finishedAt = Date.now();
     plan.updatedAt = Date.now();
   }
-}
-
-function getCurrentSubtask(plan: OrchestrationPlan): Subtask | undefined {
-  return plan.subtasks.find((s) => s.status === 'running');
-}
-
-// ── Sub-task skill injection ──────────────────────────────────────────
-
-export function skillPromptForSubtask(plan: OrchestrationPlan | null, customSkills: CustomSkillDefinition[], taskSkills: Set<SkillId>): string {
-  const id = plan && getCurrentSubtask(plan)?.skillId;
-  if (!id || id === 'deep-research' || taskSkills.has(id)) return '';
-  const skill = getSkill(id, customSkills);
-  if (!skill || ('enabled' in skill && skill.enabled === false) || skill.risk === 'high') return '';
-  return skill.prompt;
 }
 
 // ── Utils ─────────────────────────────────────────────────────────────
