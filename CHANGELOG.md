@@ -11,6 +11,10 @@ evals.
 
 ## [Unreleased]
 
+### Fixed
+
+- `set_task_plan` accepts the plan as an array, as unnumbered lines or as one numbered line, trims a plan longer than five steps and tops up a one-step plan. Before, any of these was rejected, and a trace showed eight rejected plans in a row, each costing a model call.
+
 ## [1.7.2] — 2026-12-08
 
 ### Fixed

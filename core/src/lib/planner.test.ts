@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { advancePlan, completePlan, hasStructuredPlan, isValidPlanStepCount, parsePlanSteps, shouldAdvancePlanAfterTool } from './planner';
+import { advancePlan, completePlan, hasStructuredPlan, isValidPlanStepCount, normalizePlanText, parsePlanSteps, shouldAdvancePlanAfterTool } from './planner';
 
 describe('planner', () => {
+  it('accepts a plan sent as an array, unnumbered lines, or one numbered line', () => {
+    const want = '1. Open the site\n2. Extract the result';
+    expect(normalizePlanText(['Open the site', 'Extract the result'])).toBe(want);
+    expect(normalizePlanText(['1. Open the site', '2) Extract the result'])).toBe(want);
+    expect(normalizePlanText('Open the site\nExtract the result')).toBe(want);
+    expect(normalizePlanText('1. Open the site 2. Extract the result')).toBe(want);
+  });
+
+  it('tops up a one-step plan and trims a long one to the contract', () => {
+    expect(parsePlanSteps(normalizePlanText(['Open the site']), 'g').steps).toHaveLength(2);
+    const long = parsePlanSteps(normalizePlanText(['a', 'b', 'c', 'd', 'e', 'f', 'g']), 'g').steps;
+    expect(long.map((s) => s.description)).toEqual(['a', 'b', 'c', 'd', 'g']);
+    expect(normalizePlanText([])).toBe('');
+  });
+
   it('uses the same 2-5 step contract advertised to the model', () => {
     expect(isValidPlanStepCount(1)).toBe(false);
     expect(isValidPlanStepCount(2)).toBe(true);

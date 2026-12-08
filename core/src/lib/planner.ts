@@ -7,6 +7,27 @@ export function isValidPlanStepCount(count: number): boolean {
   return count >= PLAN_MIN_STEPS && count <= PLAN_MAX_STEPS;
 }
 
+const STEP_PREFIX = /^\s*(?:[-*•]\s*)?(?:\[[ xX]\]\s*)?(?:step\s*)?(?:\d+[.):]\s*)?/i;
+
+/**
+ * Models send the plan as a JSON array, as unnumbered lines, or as "1. a 2. b" on one line, even
+ * though the tool asks for numbered lines. Rejecting those formats costs a whole model call each,
+ * so they are normalised into the numbered form instead, and a plan of the wrong length is
+ * trimmed or topped up rather than bounced.
+ */
+export function normalizePlanText(raw: unknown): string {
+  let items: string[];
+  if (Array.isArray(raw)) items = raw.map((item) => String(item ?? ''));
+  else {
+    const text = String(raw ?? '');
+    items = text.split(/\n|;/).flatMap((line) => line.split(/\s+(?=\d+[.)]\s)/));
+  }
+  items = items.map((item) => item.replace(STEP_PREFIX, '').trim()).filter(Boolean);
+  if (items.length === 1) items.push('Verify the result and finish');
+  if (items.length > PLAN_MAX_STEPS) items = [...items.slice(0, PLAN_MAX_STEPS - 1), items[items.length - 1]];
+  return items.map((item, i) => `${i + 1}. ${item}`).join('\n');
+}
+
 export function parsePlanSteps(thinkingText: string, goal: string): AgentPlan {
   const steps: PlanStep[] = [];
   const lines = thinkingText.split(/\n/);

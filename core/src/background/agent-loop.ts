@@ -83,7 +83,7 @@ import { batchPrimaryRef, validateBatchCall } from '@/lib/batch-actions';
 import { verify, verificationToPrompt, describeVerification } from '@/lib/verifier';
 import { summarizeExtraction } from '@/lib/extraction';
 import { ERROR_PAGE_DOM_HASH_PREFIX, assessPageHealth, describePageTransition, type RecoveryPage } from '@/lib/page-state';
-import { parsePlanSteps, advancePlan, completePlan, planContext, markPlanStepFailed, shouldAdvancePlanAfterTool, isValidPlanStepCount, PLAN_MIN_STEPS, PLAN_MAX_STEPS } from '@/lib/planner';
+import { normalizePlanText, parsePlanSteps, advancePlan, completePlan, planContext, markPlanStepFailed, shouldAdvancePlanAfterTool, isValidPlanStepCount, PLAN_MIN_STEPS, PLAN_MAX_STEPS } from '@/lib/planner';
 import { decideRetry } from '@/lib/retry';
 import { learnFromSuccess, getCookieHint, getSearchHint } from '@/lib/semantic-memory';
 import { learnFromTask, memoryContext } from '@/lib/memory';
@@ -2127,7 +2127,7 @@ function applyModelTaskPlan(
   call: ToolCall,
   orchPlan: OrchestrationPlan | null,
 ): { ok: true; plan: AgentPlan } | { ok: false; error: string } {
-  const planText = String(call.arguments.steps ?? '');
+  const planText = normalizePlanText(call.arguments.steps);
   const intent = String(call.arguments.reason ?? '').trim();
   const hasNumberedSteps = /^\s*(?:[-*]\s*)?(?:\[[ xX]\]\s*)?(?:step\s*)?\d+[.):]\s+/im.test(planText);
   if (!hasNumberedSteps) {
