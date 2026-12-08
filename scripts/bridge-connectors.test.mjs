@@ -41,6 +41,8 @@ test('calls a tool, answers server requests, and keeps stderr in the log', async
     assert.equal(result.isError, false);
     assert.equal(result.text, 'send_email ok {"to":"a@example.test"} pinged=true');
     assert.deepEqual(result.otherContent, ['image']);
+    // stderr is read asynchronously and can land after the call result
+    for (let i = 0; i < 50 && !logs.some(line => line.includes('calling send_email')); i++) await new Promise(r => setTimeout(r, 20));
     assert.ok(logs.some(line => line.includes('calling send_email')));
     await assert.rejects(connectors.request({ op: 'call', server: 'mail', tool: 'rm_rf' }), /no tool rm_rf/);
     await assert.rejects(connectors.request({ op: 'call', server: 'other', tool: 'x' }), /Unknown connector/);
