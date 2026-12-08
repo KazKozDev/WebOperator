@@ -1,6 +1,6 @@
 {
   "name": "hermes-weboperator",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "description": "Hermes Agent MCP harness configuration for WebOperator browser control",
   "mcpServers": {
     "weboperator": {
