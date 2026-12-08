@@ -11,6 +11,12 @@ evals.
 
 ## [Unreleased]
 
+## [1.7.4] — 2026-12-09
+
+### Fixed
+
+- Deep Research no longer rejects a quote that is on the page but outside the visible screen. `record_research_note` checked the quote only against the 30 passages in the viewport, so text the model had read through `extract` or `find` was refused, and the run scrolled and retried in circles. The quote is now checked against the whole visible text of the page, and a quote that does not appear there word for word is still refused.
+
 ## [1.7.3] — 2026-12-08
 
 ### Added
@@ -263,7 +269,8 @@ plan → act → verify loop, with local and remote model providers, scheduled
 tasks, history with inspectable traces, and an MCP bridge exposing the browser
 as a tool to external agents.
 
-[Unreleased]: https://github.com/KazKozDev/WebOperator/compare/v1.7.3...HEAD
+[Unreleased]: https://github.com/KazKozDev/WebOperator/compare/v1.7.4...HEAD
+[1.7.4]: https://github.com/KazKozDev/WebOperator/compare/v1.7.3...v1.7.4
 [1.7.3]: https://github.com/KazKozDev/WebOperator/compare/v1.7.2...v1.7.3
 [1.7.2]: https://github.com/KazKozDev/WebOperator/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/KazKozDev/WebOperator/compare/v1.7.0...v1.7.1

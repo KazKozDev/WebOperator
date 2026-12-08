@@ -67,7 +67,7 @@ export function buildSnapshot(opts: SnapshotOptions = {}): A11ySnapshot {
   });
   const textSnippets = visibleTextSnippets();
   const domHash = fastHash(`${location.pathname}::${nodes.map((node) => JSON.stringify(node)).join('|')}::${textSnippets.join('|')}`);
-  return { documentStart: performance.timeOrigin, url: location.href, title: document.title, viewport: { w: viewportW, h: viewportH, scrollX: window.scrollX, scrollY: window.scrollY }, nodes, textSnippets, domHash, takenAt: Date.now(), total: candidates.length, truncated: candidates.length > nodes.length, frameCount: 1 };
+  return { documentStart: performance.timeOrigin, url: location.href, title: document.title, viewport: { w: viewportW, h: viewportH, scrollX: window.scrollX, scrollY: window.scrollY }, nodes, textSnippets, ...(opts.pageText ? { pageText: (document.body?.innerText ?? '').slice(0, PAGE_TEXT_LIMIT) } : {}), domHash, takenAt: Date.now(), total: candidates.length, truncated: candidates.length > nodes.length, frameCount: 1 };
 }
 
 export function findElementByRef(ref: string): HTMLElement | null {
@@ -101,6 +101,8 @@ function isVisible(el: HTMLElement): boolean {
   if ((el as HTMLInputElement).type === 'hidden') return false;
   return true;
 }
+
+const PAGE_TEXT_LIMIT = 500_000;
 
 function visibleTextSnippets(maxSnippets = 30): string[] {
   const selectors = [

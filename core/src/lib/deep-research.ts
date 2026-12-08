@@ -16,9 +16,9 @@ export function recordResearchNote(notes: ResearchNote[], snapshot: A11ySnapshot
   }
   const url = new URL(snapshot.url);
   if (!['https:', 'http:'].includes(url.protocol)) throw new Error('Open the source web page first.');
-  const passages = [...(snapshot.textSnippets ?? []), ...snapshot.nodes.filter(n => !n.frameId).map(n => n.name)];
+  const passages = [snapshot.pageText ?? '', ...(snapshot.textSnippets ?? []), ...snapshot.nodes.filter(n => !n.frameId).map(n => n.name)];
   if (!passages.some(text => normalize(text).includes(quote))) {
-    throw new Error('Passage absent from this snapshot. Scroll to the passage and copy a visible excerpt exactly.');
+    throw new Error('Passage not found on this page. Copy an excerpt exactly as the page shows it (from extract or find results), without paraphrasing or ellipses.');
   }
   url.hash = '';
   const existing = notes.findIndex(n => n.url === url.href && n.question === question && n.quote === quote);

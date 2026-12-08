@@ -6,13 +6,13 @@
     "url": "https://github.com/KazKozDev/WebOperator",
     "source": "github"
   },
-  "version": "1.7.3",
+  "version": "1.7.4",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "weboperator-mcp",
-      "version": "1.7.3",
+      "version": "1.7.4",
       "transport": {
         "type": "stdio"
       },

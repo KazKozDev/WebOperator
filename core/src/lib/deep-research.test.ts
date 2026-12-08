@@ -22,6 +22,14 @@ describe('Deep Research', () => {
     expect(tools(false)).not.toContain('record_research_note');
   });
 
+  it('accepts a passage from the whole page, not only the visible part', () => {
+    const notes: ResearchNote[] = [];
+    const far = 'The audit covered 41 sites between March and June.';
+    const page = { ...snapshot, textSnippets: [], pageText: `Intro\n\n${far.replace(' ', '\n')}\n\nOutro` };
+    expect(recordResearchNote(notes, page, { ...args, quote: far })).toBe(1);
+    expect(() => recordResearchNote(notes, page, { ...args, quote: 'The audit covered 99 sites.' })).toThrow('not found on this page');
+  });
+
   it('ties notes to observed passages and recovers earlier citations after serialization', () => {
     const notes: ResearchNote[] = [];
     expect(() => recordResearchNote(notes, snapshot, { ...args, quote: 'A fabricated measurement.' })).toThrow();

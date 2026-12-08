@@ -1282,7 +1282,7 @@ export async function runTask(task: AgentTask, deps: AgentDeps): Promise<AgentTa
         if (!deepResearch) throw new Error('Research notebook is available in Deep Research mode.');
         // A merged snapshot can contain quotes from an embedded site. Attribute only
         // passages verified in the top document at the time the note is saved.
-        const current = await sendToContent(activeTabId, { kind: 'snapshot:take' });
+        const current = await sendToContent(activeTabId, { kind: 'snapshot:take', options: { pageText: true } });
         if (current.kind !== 'snapshot' || current.snapshot.url !== snapshot.url) throw new Error('Source page changed. Inspect the current page first.');
         const id = recordResearchNote(task.researchNotes ??= [], current.snapshot, toolCall.arguments);
         step.result = { ok: true, durationMs: 0, extracted: '[S' + id + ']' };

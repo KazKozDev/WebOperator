@@ -190,6 +190,8 @@ export interface SnapshotRequestOptions {
   includeImages?: boolean;
   minImageArea?: number;
   shadow?: boolean;
+  /** Also return the page's whole visible text, so a quote can be checked against more than the viewport. */
+  pageText?: boolean;
 }
 
 export interface A11ySnapshot {
@@ -203,6 +205,8 @@ export interface A11ySnapshot {
   viewport: { w: number; h: number; scrollX: number; scrollY: number };
   nodes: A11yNode[];
   textSnippets?: string[];
+  /** Whole visible text of the document; only present when a snapshot asks for it. */
+  pageText?: string;
   domHash: string;
   takenAt: number;
 }
