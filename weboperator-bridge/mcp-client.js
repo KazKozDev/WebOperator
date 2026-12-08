@@ -18,14 +18,21 @@ function defaultConfigPath() {
 }
 
 function readConfig(file) {
-  let stat;
-  try { stat = fs.statSync(file); }
+  // Check and read through one descriptor so the file cannot be swapped in between.
+  let fd;
+  try { fd = fs.openSync(file, 'r'); }
   catch (error) { if (error.code === 'ENOENT') return {}; throw error; }
-  if (!stat.isFile()) throw new Error(`${file} is not a regular file`);
-  // Anyone who can edit this file can make the bridge run a program.
-  if (stat.mode & 0o022) throw new Error(`${file} must not be writable by group or others (chmod 600)`);
-  if (typeof process.getuid === 'function' && stat.uid !== process.getuid()) throw new Error(`${file} must be owned by the current user`);
-  const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+  let parsed;
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) throw new Error(`${file} is not a regular file`);
+    // Anyone who can edit this file can make the bridge run a program.
+    if (stat.mode & 0o022) throw new Error(`${file} must not be writable by group or others (chmod 600)`);
+    if (typeof process.getuid === 'function' && stat.uid !== process.getuid()) throw new Error(`${file} must be owned by the current user`);
+    parsed = JSON.parse(fs.readFileSync(fd, 'utf8'));
+  } finally {
+    fs.closeSync(fd);
+  }
   const servers = parsed.servers ?? parsed.mcpServers ?? {};
   const result = {};
   for (const [name, spec] of Object.entries(servers)) {
