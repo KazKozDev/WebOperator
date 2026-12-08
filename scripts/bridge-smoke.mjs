@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { spawn } from 'node:child_process';
 import net from 'node:net';
-import { mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, fstatSync, mkdtempSync, openSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -54,8 +54,12 @@ try {
   const noPreflight = await fetch(`${unauthBase}/v1/tools/call`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{"tool":"browser_eval","arguments":{"expression":"1"}}' });
   assert.equal(noPreflight.status, 401);
   const tokenFile = path.join(defaultHome, '.weboperator', 'bridge-token');
-  assert.equal(statSync(tokenFile).mode & 0o777, 0o600);
-  const fileToken = readFileSync(tokenFile, 'utf8').trim();
+  const tokenFd = openSync(tokenFile, 'r');
+  let fileToken;
+  try {
+    assert.equal(fstatSync(tokenFd).mode & 0o777, 0o600);
+    fileToken = readFileSync(tokenFd, 'utf8').trim();
+  } finally { closeSync(tokenFd); }
   assert.match(fileToken, /^[0-9a-f]{64}$/);
   const withFileToken = await fetch(`${unauthBase}/v1/browser/snapshot`, { headers: { authorization: `Bearer ${fileToken}` } });
   assert.notEqual(withFileToken.status, 401);
