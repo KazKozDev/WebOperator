@@ -23,7 +23,7 @@ export interface CollectDeps {
   newId?: () => string;
 }
 
-export type StopReason = 'complete' | 'deadline' | 'stalled' | 'no_more_pages' | 'single_capture' | 'error';
+type StopReason = 'complete' | 'deadline' | 'stalled' | 'no_more_pages' | 'single_capture' | 'error';
 
 async function loadStore(): Promise<Store> {
   const raw = (await chrome.storage.session.get(STORE_KEY))[STORE_KEY];
