@@ -5,6 +5,7 @@ import {
   detectRepeatedResult,
   detectRepeatedVisit,
   recordLoopGuardOutcome,
+  suggestRefs,
   toolCallSignature,
 } from './loop-guard';
 import type { ToolCall } from './types';
@@ -268,5 +269,21 @@ describe('search endpoints are keyed by the question, not exempted', () => {
     for (const url of variants) expect(detectRepeatedVisit(state, here, nav(url))).toBeNull();
 
     expect(detectRepeatedVisit(state, here, nav(variants[0]))).toContain('bing.com/maps/search');
+  });
+
+  it('stops a tour of the same pages even when each lap starts from a different page', () => {
+    const state = createLoopGuardState();
+    const go = (from: string, to: string) => detectRepeatedVisit(state, from, call('navigate', { url: to }));
+    expect(go('https://search.test/?q=a', 'https://site.test/one#intro')).toBeNull();
+    expect(go('https://search.test/?q=b', 'https://site.test/one#history')).toBeNull();
+    expect(go('https://search.test/?q=c', 'https://site.test/one')).toMatch(/already been loaded 2 times/);
+    expect(go('https://search.test/?q=c', 'https://site.test/two')).toBeNull();
+  });
+
+  it('names the input fields that exist when a type call uses a missing ref', () => {
+    const nodes = [{ ref: '@e3', role: 'searchbox', name: 'Search Wikipedia' }, { ref: '@e9', role: 'link', name: 'Home' }];
+    expect(suggestRefs('type', nodes)).toBe(' Input fields on the page now: @e3 searchbox "Search Wikipedia".');
+    expect(suggestRefs('click', nodes)).toBe('');
+    expect(suggestRefs('type', [nodes[1]])).toBe('');
   });
 });

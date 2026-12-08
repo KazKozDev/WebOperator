@@ -23,6 +23,11 @@ const MIN_DEDUPE_CHARS = 200;
 // strings pursuing the same thing. Counting the endpoint itself bounds that.
 const ENDPOINT_LIMIT = 5;
 
+// The revisit counter keys on the page the agent was *on*, so touring the same pages from a
+// different starting point (search → A → B, search again → A → B) never repeats a key. Counting
+// the destination itself catches the tour: a third load of one exact URL buys nothing new.
+const DESTINATION_LIMIT = 2;
+
 // …except the two ways one path is *supposed* to be revisited: pagination walks it with a rising
 // index, and a search endpoint is revisited with a new question every time. Counting searches as
 // circling blocked the agent's main discovery tool — six distinct DuckDuckGo queries were once
@@ -40,6 +45,8 @@ export interface LoopGuardState {
   scrollTotals: Record<string, number>;
   /** Navigations to each origin+path, ignoring the query string. */
   endpointVisits: Record<string, number>;
+  /** Navigations to each exact URL (fragment ignored), whichever page they started from. */
+  destinationVisits: Record<string, number>;
   /** Fingerprint of every sizable result already handed to the model. */
   seenResults: Record<string, { step: number; tool: string; chars: number }>;
 }
@@ -57,6 +64,7 @@ export function createLoopGuardState(): LoopGuardState {
     scrollRun: { url: '', count: 0 },
     scrollTotals: {},
     endpointVisits: {},
+    destinationVisits: {},
     seenResults: {},
   };
 }
@@ -112,6 +120,15 @@ export function detectRepeatedVisit(state: LoopGuardState, url: string, call: To
   state.scrollRun = { url: '', count: 0 };
 
   if (call.name === 'navigate' || call.name === 'open_tab') {
+    const destination = destinationKey(String(call.arguments.url ?? ''));
+    if (destination) {
+      const loads = (state.destinationVisits[destination] ?? 0) + 1;
+      state.destinationVisits[destination] = loads;
+      if (loads > DESTINATION_LIMIT) {
+        return `Loop detected: ${destination} has already been loaded ${loads - 1} times in this task. Touring the same pages again is not getting you closer — use what those pages already showed you (extract with refs="find" and a query to pull a fact from a page), or try a genuinely different source.`;
+      }
+    }
+
     const endpoint = endpointKey(String(call.arguments.url ?? ''));
     if (endpoint) {
       const hits = (state.endpointVisits[endpoint] ?? 0) + 1;
@@ -180,6 +197,17 @@ export function recordLoopGuardOutcome(
   }
 }
 
+/** One exact page: the URL without its fragment, so `#section` links are the page they sit on. */
+function destinationKey(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    parsed.hash = '';
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * What counts as "the same destination" for the revisit counter.
  *
@@ -243,3 +271,19 @@ function stableStringify(value: unknown): string {
 
   return JSON.stringify(value) ?? String(value);
 }
+
+const INPUT_ROLES = new Set(['textbox', 'searchbox', 'combobox']);
+
+/**
+ * What to tell a model that named a ref that is not on the page. "Re-read the observation" sends
+ * it back to the same long snapshot that already misled it; naming the few elements it could have
+ * meant usually fixes the next call.
+ */
+export function suggestRefs(toolName: string, nodes: Array<{ ref: string; role: string; name: string }>): string {
+  const wantsInput = toolName === 'type';
+  const pool = wantsInput ? nodes.filter((n) => INPUT_ROLES.has(n.role)) : [];
+  if (!pool.length) return '';
+  const list = pool.slice(0, 5).map((n) => `${n.ref} ${n.role}${n.name ? ` "${n.name.slice(0, 40)}"` : ''}`).join('; ');
+  return ` Input fields on the page now: ${list}.`;
+}
+

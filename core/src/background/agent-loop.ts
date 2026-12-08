@@ -52,6 +52,7 @@ import { captureViewport, stripDataUrlPrefix } from '@/lib/screenshot';
 import { parseHints } from '@/lib/hints';
 import {
   createLoopGuardState,
+  suggestRefs,
   detectLoopGuardCycle,
   detectRepeatedVisit,
   detectRepeatedResult,
@@ -877,7 +878,7 @@ export async function runTask(task: AgentTask, deps: AgentDeps): Promise<AgentTa
           continue;
         }
 
-        const msg = `Ref ${actionRef} does not exist in the latest snapshot. Refs change between steps; re-read the most recent observation and use only refs listed there.`;
+        const msg = `Ref ${actionRef} does not exist in the latest snapshot. Refs change between steps; re-read the most recent observation and use only refs listed there.${suggestRefs(toolCall.name, snapshot.nodes)}`;
         step.result = { ok: true, durationMs: 0, extracted: msg };
         step.status = 'ok';
         step.note = `Blocked hallucinated ref ${actionRef}`;

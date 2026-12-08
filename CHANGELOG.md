@@ -17,6 +17,8 @@ evals.
 
 ### Fixed
 
+- The loop guard now counts loads of the same exact URL across the whole task. A run that toured the same three pages from different starting points never repeated a (page, action) key, so the tour was not caught; the third load of one URL is now refused.
+- A `type` call on a ref that is not on the page now gets the real input fields in the error, so the next call can be right.
 - `set_task_plan` accepts the plan as an array, as unnumbered lines or as one numbered line, trims a plan longer than five steps and tops up a one-step plan. Before, any of these was rejected, and a trace showed eight rejected plans in a row, each costing a model call.
 
 ## [1.7.2] — 2026-12-08
