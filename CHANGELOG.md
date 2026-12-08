@@ -11,6 +11,8 @@ evals.
 
 ## [Unreleased]
 
+## [1.7.1] — 2026-12-08
+
 ### Fixed
 
 - Planned tasks no longer swap a skill playbook into the system prompt at every step. Step descriptions matched a skill almost every time, so the prompt kept changing mid-task, which cost accuracy and made local models reprocess the whole prompt.
@@ -243,7 +245,8 @@ plan → act → verify loop, with local and remote model providers, scheduled
 tasks, history with inspectable traces, and an MCP bridge exposing the browser
 as a tool to external agents.
 
-[Unreleased]: https://github.com/KazKozDev/WebOperator/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/KazKozDev/WebOperator/compare/v1.7.1...HEAD
+[1.7.1]: https://github.com/KazKozDev/WebOperator/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/KazKozDev/WebOperator/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/KazKozDev/WebOperator/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/KazKozDev/WebOperator/compare/v1.5.0...v1.6.0
