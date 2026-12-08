@@ -11,6 +11,41 @@ evals.
 
 ## [Unreleased]
 
+## [1.6.2] — 2026-12-08
+
+### Added
+
+- Deep Research skill, started by name ("deep research", "дипсерч") and never picked
+  automatically. The agent splits the question, saves a verbatim passage from each
+  source page with `record_research_note`, and recalls earlier passages with
+  `read_research_notes`. A passage must appear in the current page snapshot. The
+  final report cites notes as `[S#]`, needs two distinct source pages to count as
+  complete, and gets the cited URLs appended by the browser. The step budget is the
+  sweep budget and the action cache is skipped.
+- The playbook for the step that is running is added to the system prompt, so a
+  multi-step plan no longer carries every skill at once.
+
+### Changed
+
+- Skill playbooks for forms, data extraction, Google Sheets, mail and downloads now
+  point at `confirm_submission`, `extract(refs="rows")`, `numbers_read`/`numbers_edit`,
+  connectors and `inspect_csv`/`transform_csv`.
+
+### Fixed
+
+- The bridge no longer runs open by default. Without `WEBOPERATOR_API_TOKEN` it
+  falls back to `~/.weboperator/bridge-token` (0600, created on first start), which
+  the MCP server and agent client read too. `WEBOPERATOR_ALLOW_UNAUTHENTICATED_BRIDGE=1`
+  still turns auth off for development (#67).
+- A connector test raced the server's stderr and failed intermittently on Linux CI.
+
+### Internal
+
+- Dead code removed (#62, #63, #66); the four OpenAI-compatible provider clients share
+  one implementation (#65); `formatTaskResultForAgent` lives once in `tools.js` (#64).
+- Dev dependencies updated: `npm audit` is clean again; vite, vitest, dexie, pdfmake
+  and `@crxjs/vite-plugin` 3.0.0.
+
 ## [1.6.1] — 2026-11-24
 
 ### Added
@@ -204,7 +239,8 @@ plan → act → verify loop, with local and remote model providers, scheduled
 tasks, history with inspectable traces, and an MCP bridge exposing the browser
 as a tool to external agents.
 
-[Unreleased]: https://github.com/KazKozDev/WebOperator/compare/v1.6.1...HEAD
+[Unreleased]: https://github.com/KazKozDev/WebOperator/compare/v1.6.2...HEAD
+[1.6.2]: https://github.com/KazKozDev/WebOperator/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/KazKozDev/WebOperator/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/KazKozDev/WebOperator/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/KazKozDev/WebOperator/compare/v1.4.0...v1.5.0

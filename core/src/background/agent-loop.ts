@@ -1,3 +1,4 @@
+import { appendResearchSources, recordResearchNote, researchProgress, researchReportIssue } from '@/lib/deep-research';
 import { applyBatch, compactRows, incomplete, progress, type PageRows, type TextChunk } from '@/lib/collection';
 import { chat, OllamaError, type DroppedCapability, type OllamaChatOptions, type OllamaChatResult, type OllamaMessage } from '@/lib/ollama-client';
 import { chatDeepSeek, chatOpenAI, chatOpenRouter, chatSiliconFlow, chatXai } from '@/lib/openai-client';
@@ -7,7 +8,7 @@ import { chatMlx } from '@/lib/mlx-client';
 import { chatAnthropic } from '@/lib/anthropic-client';
 import { buildPartialSummaryPrompt, collectWork, describeSufficiencyCheck, fallbackPartialSummary } from '@/lib/partial-work';
 import { collectFindings, ledgerCharBudget, renderFindingsBlock } from '@/lib/findings-ledger';
-import { requestedCount, stepBudgetFor } from '@/lib/step-budget';
+import { requestedCount, stepBudgetFor, SWEEP_STEP_BUDGET } from '@/lib/step-budget';
 
 import {
   collapseOldObservations,
@@ -104,6 +105,7 @@ import {
   TabManager,
   buildOrchestrationPlanFromPlan,
   mirrorPlanProgress,
+  skillPromptForSubtask,
   planSummary as orchPlanSummary,
   planProgressLine,
   allSubtasksComplete,
@@ -263,13 +265,17 @@ export async function runTask(task: AgentTask, deps: AgentDeps): Promise<AgentTa
   }
 
 
+  const taskSystemPrompt = history[0].content;
+  const taskSkills = new Set([...manualSkills, ...autoSkills]);
+
   // ── Orchestrator: always active ──
   const hasOrchestrator = true;
 
   const executedCalls: ToolCall[] = [];
   // A sweep ("check five days of mail", "collect every result") pays per item, so the goal —
   // not a constant — decides how many steps it gets.
-  const stepBudget = stepBudgetFor(task.goal);
+  const deepResearch = taskSkills.has('deep-research');
+  const stepBudget = deepResearch ? { maxSteps: SWEEP_STEP_BUDGET, reason: 'multi-source research' } : stepBudgetFor(task.goal);
   const maxSteps = stepBudget.maxSteps;
   // How much of the context the collected-findings ledger may occupy on each observation.
   const ledgerBudget = ledgerCharBudget(contextTokenBudget(settings));
@@ -515,6 +521,7 @@ export async function runTask(task: AgentTask, deps: AgentDeps): Promise<AgentTa
       // collapse two steps later — so what the run has found is replayed from the trace here.
       const findingsHint = renderFindingsBlock(collectFindings(task), ledgerBudget);
       if (findingsHint) memoryHints.push(findingsHint);
+      if (deepResearch && task.researchNotes?.length) memoryHints.push(fenceUntrusted(researchProgress(task.researchNotes), newFenceNonce()));
       if (cookieHint) memoryHints.push(cookieHint);
       if (searchHint) memoryHints.push(searchHint);
       const availableCredential = await findCredentialForUrl(snapshot.url).catch(() => null);
@@ -611,7 +618,7 @@ export async function runTask(task: AgentTask, deps: AgentDeps): Promise<AgentTa
 
       // ── Parse plan after planning step ──
       // ── Action cache ──
-      if (stepSerial === 0 && settings.useActionCache) {
+      if (stepSerial === 0 && !deepResearch && settings.useActionCache) {
         const urlPat = computeUrlPattern(snapshot.url);
         const hit = await lookupCache(urlPat, intent, snapshot.domHash);
         if (hit) {
@@ -690,6 +697,9 @@ export async function runTask(task: AgentTask, deps: AgentDeps): Promise<AgentTa
         history.push(observationMsg);
         trackObservation(observationRefs, observationMsg, snapshotSummary(snapshot));
 
+        const stepSkill = settings.autoSkills !== false ? skillPromptForSubtask(orchPlan, customSkills, taskSkills) : '';
+        history[0].content = stepSkill ? taskSystemPrompt + '\n\nCURRENT SUBTASK SKILL:\n' + stepSkill : taskSystemPrompt;
+
         // ── Context compression: collapse old snapshots, fold older steps if over budget ──
         await enforceContextBudget(history, observationRefs, settings, stepModel, task, plan, orchPlan);
 
@@ -718,6 +728,7 @@ export async function runTask(task: AgentTask, deps: AgentDeps): Promise<AgentTa
             goal: task.goal,
             snapshot,
             firstStep: !planWasSetByModel,
+            deepResearch,
             hasCredential: Boolean(availableCredential),
             hasPendingSave: Boolean(task.saveJournal?.some(entry => entry.status === 'pending')),
             hasConnectors: connectors.length > 0,
@@ -1067,7 +1078,7 @@ export async function runTask(task: AgentTask, deps: AgentDeps): Promise<AgentTa
         planWasSetByModel = true;
         if (!orchPlan) {
           // Checkpoint-restored tasks keep their restored orchestration plan.
-          orchPlan = buildOrchestrationPlanFromPlan(task.id, plan);
+          orchPlan = buildOrchestrationPlanFromPlan(task.id, plan, customSkills);
           if (orchPlan.subtasks[0]) {
             orchPlan.subtasks[0].status = 'running';
             orchPlan.status = 'running';
@@ -1266,6 +1277,21 @@ export async function runTask(task: AgentTask, deps: AgentDeps): Promise<AgentTa
         if (allSubtasksComplete(orchPlan)) orchPlan.status = 'done';
         syncVisiblePlans(task, plan, orchPlan);
         await checkpointMgr.save(task.id, orchPlan, tabMgr.getWorkerTabs());
+      } else if (toolCall.name === 'read_research_notes') {
+        if (!deepResearch) throw new Error('Research notebook is available in Deep Research mode.');
+        const page = researchProgress(task.researchNotes ?? [], Number(toolCall.arguments.first));
+        postToolUserMessages.push(fenceUntrusted(page, newFenceNonce()));
+        step.result = { ok: true, durationMs: 0 };
+      } else if (toolCall.name === 'record_research_note') {
+        if (!deepResearch) throw new Error('Research notebook is available in Deep Research mode.');
+        // A merged snapshot can contain quotes from an embedded site. Attribute only
+        // passages verified in the top document at the time the note is saved.
+        const current = await sendToContent(activeTabId, { kind: 'snapshot:take' });
+        if (current.kind !== 'snapshot' || current.snapshot.url !== snapshot.url) throw new Error('Source page changed. Inspect the current page first.');
+        const id = recordResearchNote(task.researchNotes ??= [], current.snapshot, toolCall.arguments);
+        step.result = { ok: true, durationMs: 0, extracted: '[S' + id + ']' };
+        step.note = 'Saved research passage [S' + id + ']';
+        await saveTask(task);
       } else if (toolCall.name === 'update_task_memory') {
         step.result = {
           ok: true,
@@ -1522,7 +1548,8 @@ export async function runTask(task: AgentTask, deps: AgentDeps): Promise<AgentTa
           continue;
         }
 
-        const evidenceIssue = success ? doneEvidenceBlockReason(doneSummary, task, snapshot) : undefined;
+        const researchIssue = deepResearch && success ? researchReportIssue(doneSummary, task.researchNotes ?? []) : undefined;
+        const evidenceIssue = researchIssue ?? (success ? doneEvidenceBlockReason(doneSummary, task, snapshot) : undefined);
         if (evidenceIssue) {
           const msg = `Cannot finish: final answer is not grounded in observed page evidence. ${evidenceIssue}`;
           step.result = { ok: true, durationMs: 0, extracted: msg };
@@ -1547,6 +1574,7 @@ export async function runTask(task: AgentTask, deps: AgentDeps): Promise<AgentTa
           continue;
         }
 
+        if (deepResearch) toolCall.arguments.summary = appendResearchSources(doneSummary, task.researchNotes ?? []);
         step.result = { ok: true, durationMs: 0, extracted: toolCall.arguments.summary };
         step.status = 'ok';
         step.finishedAt = Date.now();
@@ -1565,7 +1593,7 @@ export async function runTask(task: AgentTask, deps: AgentDeps): Promise<AgentTa
           await checkpointMgr.remove(task.id);
         }
 
-        if (success && settings.useActionCache && startSnapshotHash && executedCalls.length > 0) {
+        if (success && !deepResearch && settings.useActionCache && startSnapshotHash && executedCalls.length > 0) {
           const finalSnap = await takeSnapshot(activeTabId).catch(() => undefined);
           await storeCache({
             urlPattern: computeUrlPattern(snapshot.url),
@@ -2535,7 +2563,7 @@ function isOrchestratorControlTool(name: ToolCall['name']): boolean {
     name === 'start_subtask' ||
     name === 'finish_subtask' ||
     name === 'fail_subtask' ||
-    name === 'update_task_memory' ||
+    name === 'read_research_notes' || name === 'record_research_note' || name === 'update_task_memory' ||
     name === 'define_sheet_contract' ||
     name === 'fill_login_credentials' ||
     name === 'solve_captcha' ||

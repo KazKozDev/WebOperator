@@ -218,6 +218,7 @@ export type AgentActionName =
   | 'fill_login_credentials'
   | 'solve_captcha'
   | 'upload_attachment'
+  | 'read_research_notes' | 'record_research_note'
   | 'inspect_csv'
   | 'transform_csv'
   | 'confirm_submission'
@@ -345,6 +346,7 @@ interface TaskPauseReason {
 }
 
 export interface AgentTask {
+  researchNotes?: import('./deep-research').ResearchNote[];
   saveJournal?: import('./save-journal').SaveEntry[];
   connectorJournal?: import('../background/connectors').ConnectorCallEntry[];
   attachments?: TaskAttachment[];

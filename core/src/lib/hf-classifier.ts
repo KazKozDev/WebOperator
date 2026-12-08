@@ -92,7 +92,7 @@ async function getEmbedding(text: string): Promise<number[]> {
  */
 async function precomputeSkillEmbeddings(): Promise<void> {
   for (const skill of BUILT_IN_SKILLS) {
-    if (skill.risk === 'high') continue;
+    if (skill.risk === 'high' || skill.id === 'deep-research') continue;
     if (!skillEmbeddingCache.has(skill.id)) {
       const text = `${skill.name}. ${skill.summary}. Keywords: ${skill.keywords.join(', ')}`;
       const vec = await getEmbedding(text);
@@ -114,7 +114,7 @@ export async function classifyWithHuggingFace(goal: string, minSimilarity = 0.40
     const matches: ClassifiedSkill[] = [];
 
     for (const skill of BUILT_IN_SKILLS) {
-      if (skill.risk === 'high') continue;
+      if (skill.risk === 'high' || skill.id === 'deep-research') continue;
       const skillVector = skillEmbeddingCache.get(skill.id);
       if (!skillVector) continue;
 

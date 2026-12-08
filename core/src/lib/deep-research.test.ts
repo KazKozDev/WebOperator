@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest';
+import { appendResearchSources, recordResearchNote, researchProgress, researchReportIssue, type ResearchNote } from './deep-research';
+import { classifyTask } from './skills';
+import { selectAgentTools } from './tools';
+import type { A11ySnapshot } from './types';
+
+const quote = 'Median latency measured 28 milliseconds.';
+const args = { question: 'What latency was measured?', quote };
+const snapshot: A11ySnapshot = {
+  url: 'https://example.org/report#results', title: 'Report', textSnippets: [quote], nodes: [],
+  viewport: { w: 100, h: 100, scrollX: 0, scrollY: 0 }, domHash: 'a', takenAt: 0,
+};
+
+describe('Deep Research', () => {
+  it('selects explicit requests and supplies research tools only in this mode', () => {
+    for (const goal of ['дипсерч сравни модели', 'deep research: compare models', 'проведи глубокое исследование']) {
+      expect(classifyTask(goal)[0]?.id).toBe('deep-research');
+    }
+    expect(classifyTask('search for an article').map(s => s.id)).not.toContain('deep-research');
+    const tools = (deepResearch: boolean) => selectAgentTools({ goal: 'дипсерч', deepResearch }).map(t => t.function.name);
+    expect(tools(true)).toEqual(expect.arrayContaining(['open_tab', 'record_research_note', 'read_research_notes']));
+    expect(tools(false)).not.toContain('record_research_note');
+  });
+
+  it('ties notes to observed passages and recovers earlier citations after serialization', () => {
+    const notes: ResearchNote[] = [];
+    expect(() => recordResearchNote(notes, snapshot, { ...args, quote: 'A fabricated measurement.' })).toThrow();
+    expect(recordResearchNote(notes, snapshot, args)).toBe(1);
+    expect(recordResearchNote(notes, snapshot, args)).toBe(1);
+    expect(recordResearchNote(notes, snapshot, { ...args, question: 'Another question' })).toBe(2);
+    expect(researchReportIssue('Claim [S1] [S2]', notes)).toBeTruthy();
+    for (let i = 1; i <= 7; i++) recordResearchNote(notes, { ...snapshot, url: 'https://example.net/p/' + i }, args);
+    const restored = JSON.parse(JSON.stringify(notes));
+    expect(researchProgress(restored, 1)).toContain('"id":"S1"');
+    expect(researchReportIssue('Results [S1] [S3]', restored)).toBeUndefined();
+    expect(researchReportIssue('Results [S1] [S3] [S99]', restored)).toBeTruthy();
+    expect(appendResearchSources('Results [S1] [S3]', restored)).toContain('[S1] https://example.org/report');
+  });
+});

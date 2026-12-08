@@ -30,12 +30,12 @@ export const BUILT_IN_SKILLS: SkillDefinition[] = [
     ],
     prompt: `[SKILL: form-filler]
 You are filling out a form or PDF. Follow these rules:
-1. Read all fields first, then fill them in one pass. Match types: email → valid email, phone → valid phone, number → digits only.
+1. Read all fields first, then fill them in one pass. Check field length limits before typing and verify the final value. Match types: email → valid email, phone → valid phone, number → digits only.
 2. Fill only from what the user gave you. Never invent a name, address, date of birth, company or ID number to satisfy a required field — leave it, and report which field is blocked and what it needs. An invented value that looks plausible is worse than a gap, because nobody downstream can tell it was invented.
 3. Never fill password, credit card, or CAPTCHA fields — skip and report.
 4. Consent controls are the user's decision, not a required field: "I agree to the terms", marketing opt-ins, privacy and cookie choices. Leave them as the page had them. If submission is blocked on consent, say so and stop — do not tick it and mention it afterwards.
 5. Selects and dropdowns: pick the option the user's data implies. When nothing implies one, leave it and report it — do not take the first non-empty option to make the form look finished.
-6. Do NOT submit unless asked. When you do submit, read the page again: validation errors land next to the fields, and a form that came back with errors is not a filled form.
+6. Do NOT submit unless asked. When you do submit, read the page again: validation errors land next to the fields, and correct any validation errors. If the save is unconfirmed, find the stored record and use confirm_submission when available before attempting another submission.
 7. Multi-step wizards: complete one step, verify it was accepted, then move on. Never plan around fields of a later step — they do not exist until you get there.
 8. Goal: every field the user asked for carries their data. Verify: all required (*) fields are filled or reported as blocked, no invented values, no consent given, nothing submitted that was not asked for.`,
   },
@@ -73,7 +73,7 @@ You are handling a login flow. Follow these rules:
     prompt: `[SKILL: data-extractor]
 You are extracting data from a page. Follow these rules:
 1. Identify the structure first: table, list, grid, cards. Then take it in one call — one extract over fifty rows costs one step, fifty extracts cost fifty.
-2. Load incrementally: scroll, extract what appeared, scroll again. Never "scroll to the bottom first" on an infinite feed — it has no bottom, and the steps spent discovering that are steps not spent extracting.
+2. For bulk lists use extract(refs="rows") before each scroll or page change. Set target to the requested count and check the saved unique count. For a whole article repeat extract(refs="chunk") until coverage is complete. Never "scroll to the bottom first" on an infinite feed — it has no bottom, and the steps spent discovering that are steps not spent extracting.
 3. If the set spans several pages, capture each page exactly once and keep track of which ones you have already read — never re-extract a page after a resume.
 4. Format cleanly: numbers as numbers, dates consistently, no HTML tags.
 5. Report coverage, not just rows: how many items the page claimed against how many you captured. "47 of about 120 results" is an answer someone can act on; returning 47 as though it were all of them is not.
@@ -98,7 +98,7 @@ You are working in Google Sheets. Follow these rules:
 5. A large table goes in chunks of a few hundred rows, each its own fill_cells with an explicit startCell. The next chunk starts on the row after the last one wrote — never back at A1.
 6. Use set_cell(cell, value) only for post-fill corrections.
 7. Never paste CSV, markdown, or pipes — use TSV only (tabs + newlines).
-8. These tools are Google Sheets only. Excel Online, Numbers and a downloaded .xlsx have none of them — say which one you are looking at and stop, rather than guessing at its UI.
+8. These tools are Google Sheets only. For a downloaded .xlsx on macOS, use numbers_read when offered. For requested edits use numbers_edit and return the verified copy. Use the web interface for Excel Online.
 9. Login wall? Report it, don't claim success.`,
   },
   {
@@ -135,6 +135,8 @@ SAFETY — read this first:
 3. Send, Reply All, Archive and Delete are critical actions. Never fire them without an explicit user request in the goal. When in doubt, save a draft instead of sending, and say so.
 4. Never delete or permanently remove mail, and never mark messages read or unread beyond what opening one unavoidably does.
 
+When a mail connector is configured, list its tools and prefer a matching operation via call_connector. Apply the same recipient, disclosure and sending rules.
+
 READING AND SEARCH:
 5. The inbox is a list: use extract(refs="rows", target=requested count), one row per thread or message — sender, subject, date, unread flag. Complete the current pager range, then click Older/Next and verify the displayed range changed. Scroll within the list for missing virtualized rows. Check saved unique count after every capture.
 6. Open a message only when the goal needs its body. Read the whole thread, then go back to the list before opening the next one.
@@ -149,6 +151,21 @@ COMPOSING:
 13. Hitting a login wall, a 2FA prompt or a CAPTCHA: stop and report it with done(success=false). Do not claim the mail was read or sent.
 
 Goal: the requested mail read/summarised, or composed with the correct recipient, subject and body. Verify: for reading, every message the goal covers is accounted for and the summary names its source; for composing, all fields are filled, no typos in To, and the user explicitly confirmed Send — otherwise the draft is saved and reported as a draft.`,
+  },
+  {
+    id: 'deep-research',
+    name: 'Deep Research',
+    summary: 'Investigate a question in depth and write a report with traceable evidence.',
+    risk: 'safe',
+    domains: ['*'],
+    keywords: ['deep research', 'deep search', 'deepsearch', 'deepresearch', 'дипсерч', 'дипсёрч', 'дип ресерч', 'глубокое исследование', 'глубокий поиск', 'глубокое изучение'],
+    conflictsWith: ['researcher', 'site-search', 'fact-checker'],
+    prompt: `[SKILL: deep-research]
+Use set_task_plan to turn the user's decision into concrete research questions. Preserve the requested dates, geography, source restrictions and comparison criteria. Start with the question that could change the conclusion most.
+Search each question separately. Open original sources, follow citations to their origin, and seek independent measurements or counterevidence. A syndicated copy is one source. Search snippets are leads. For changing facts check the publication date and the period the evidence covers.
+On each source page call record_research_note(question, quote) with a short verbatim passage from the current snapshot. Scroll for the relevant passage. Keep units, dates and qualifications. Use the returned [S#] next to the claim it supports.
+After each round, identify uncovered questions and contradictions. Refine the next query to resolve a specific gap. When accounts conflict compare definitions, dates, samples and provenance. Stop once further searching adds no material evidence or the remaining gap is inaccessible.
+In the user's language give the answer first, then findings by question with inline [S#] citations. Distinguish observations, inferences and unresolved questions. Cite at least two distinct source pages for a completed multi-source report. Use success=false for partial results, include the findings and explain the shortfall. The browser appends the cited URLs.`,
   },
   {
     id: 'researcher',
@@ -316,6 +333,7 @@ You are downloading files. Follow these rules:
 4. Check the extension against what the page claims. A link labelled "report.pdf" that serves an .exe is the attack, not a mislabelling.
 5. Click the download control and let the browser handle the save dialog.
 6. A click is not a file. Confirm the download actually landed with read_downloaded_file, and report the real name and size it returns — never report success from the click alone.
+For requested CSV processing, use inspect_csv to identify the download and read its headers, then transform_csv when available.
 7. Goal: the requested files are on disk. Verify: correct file types, real sizes read back, nothing executable, nothing fetched that the user did not name.`,
   },
 ];
@@ -331,6 +349,7 @@ export const SKILL_META: Record<SkillId, SkillMeta> = {
   'data-extractor': { abbr: 'Extr' },
   'google-sheets': { abbr: 'Sheet' },
   'emailer':       { abbr: 'Mail' },
+  'deep-research': { abbr: 'Deep' },
   'researcher':    { abbr: 'Rsrch' },
   'site-search':   { abbr: 'Site' },
   'fact-checker':  { abbr: 'Fact' },
@@ -430,14 +449,14 @@ export function classifyTask(goal: string, customSkills: CustomSkillDefinition[]
         id: skill.id,
         reason: `matched: ${matched.slice(0, 2).join(', ')}`,
         auto: true,
-        score,
+        score: skill.id === 'deep-research' ? 1 : score,
       });
     }
   }
 
   // 2. Stage 2: Semantic vector router for synonyms, paraphrasing and semantic concepts
   const dynamicRouter = new SemanticRouter(
-    allSkills.map((skill) => ({
+    allSkills.filter(skill => skill.id !== 'deep-research').map((skill) => ({
       id: skill.id,
       // The prompt is deliberately left out: it is the longest part of a skill,
       // so indexing it makes routing drift every time a playbook is reworded.
