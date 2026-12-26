@@ -40,8 +40,50 @@ export function researchReportIssue(summary: string, notes: ResearchNote[]): str
   return undefined;
 }
 
+// Only collapse matching trailing bibliographies. Preserve distinct sources and prose.
+export function dedupeSourceLists(summary: string): string {
+  const headings = [...summary.matchAll(/^[ \t#*_]*(?:источники|sources|references|ссылки)[ \t:*_]*\r?$/gim)];
+  if (headings.length < 2) return summary;
+  const last = headings[headings.length - 1];
+  const list = summary.slice(last.index + last[0].length).trim();
+  if (!/https?:\/\//i.test(list)) return summary;
+  let end = last.index;
+  for (let i = headings.length - 2; i >= 0; i--) {
+    const heading = headings[i];
+    if (summary.slice(heading.index + heading[0].length, end).trim() !== list) break;
+    end = heading.index;
+  }
+  return end === last.index ? summary : summary.slice(0, end) + summary.slice(last.index);
+}
+
+function sourcePage(value: string): string {
+  try {
+    const url = new URL(value);
+    url.hash = '';
+    return url.href;
+  } catch {
+    return value;
+  }
+}
+
 export function appendResearchSources(summary: string, notes: ResearchNote[]): string {
-  const ids = new Set(Array.from(summary.matchAll(/\[S(\d+)\]/g), m => Number(m[1])));
-  const links = [...ids].filter(id => notes[id - 1]).map(id => '[S' + id + '] ' + notes[id - 1].url);
-  return links.length ? summary + '\n\n' + links.join('\n') : summary;
+  const citations = new Map<string, Set<string>>();
+  for (const [label, id] of summary.matchAll(/\[S(\d+)\]/g)) {
+    const note = notes[Number(id) - 1];
+    if (!note) continue;
+    const page = sourcePage(note.url);
+    const labels = citations.get(page) ?? new Set<string>();
+    labels.add(label);
+    citations.set(page, labels);
+  }
+  if (!citations.size) return summary;
+
+  // A provider can include plain URLs or Markdown links despite the inline-only prompt.
+  for (const [url] of summary.matchAll(/https?:\/\/[^\s<>"`\]]+/gi)) {
+    citations.delete(sourcePage(url));
+    citations.delete(sourcePage(url.replace(/[).,;:!*]+$/, '')));
+  }
+
+  const links = [...citations].map(([url, labels]) => [...labels, url].join(' '));
+  return links.length ? summary.trimEnd() + '\n\n' + links.join('\n') : summary;
 }

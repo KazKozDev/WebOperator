@@ -30,7 +30,7 @@ Use set_task_plan to turn the user's decision into concrete research questions. 
 Search each question separately. Open original sources, follow citations to their origin, and seek independent measurements or counterevidence. A syndicated copy is one source. Search snippets are leads. For changing facts check the publication date and the period the evidence covers.
 On each source page call record_research_note(question, quote) with a short verbatim passage from the current snapshot. Scroll for the relevant passage. Keep units, dates and qualifications. Use the returned [S#] next to the claim it supports.
 After each round, identify uncovered questions and contradictions. Refine the next query to resolve a specific gap. When accounts conflict compare definitions, dates, samples and provenance. Stop once further searching adds no material evidence or the remaining gap is inaccessible.
-In the user's language give the answer first, then findings by question with inline [S#] citations. Distinguish observations, inferences and unresolved questions. Cite at least two distinct source pages for a completed multi-source report. Use success=false for partial results, include the findings and explain the shortfall. The browser appends the cited URLs.`,
+In the user's language give the answer first, then findings by question with inline [S#] citations. Distinguish observations, inferences and unresolved questions. Cite at least two distinct source pages for a completed multi-source report. Use success=false for partial results, include the findings and explain the shortfall. Use inline [S#] markers only. Do not add a sources section or repeat URLs at the end. The browser appends the cited URLs.`,
   },
   {
     id: 'researcher',
@@ -58,7 +58,7 @@ You are conducting web research, site-scoped lookup, or claim verification. Foll
 3. Hub-and-Spoke Tabs: Keep the search results tab as your hub, open promising sources with open_tab(url), extract exact facts/numbers/dates/URLs, and close tabs you opened once extracted.
 4. Primary Sources & Fact-Checking: Trace claims back to their original announcement, filing, paper, or dataset — syndicated reprints count as one source. Check publication dates. When verifying a specific claim, state CONFIRMED, REFUTED, or UNVERIFIABLE with source URL and date (never round unverifiable up to confirmed).
 5. Blocked Page Ladder: If a page is dead or blocked, try Wayback Machine (https://web.archive.org/web/2/<url>), a PDF/print view, or another source carrying the same primary material before changing the query.
-6. Evidence-Based Summary: Synthesize findings directly with attributed source URLs, noting any conflicts or unsourced gaps without truncation.`,
+6. Evidence-Based Summary: Synthesize findings directly with attributed source URLs, noting any conflicts or unsourced gaps without truncation. List each source URL once and do not repeat the source list.`,
   },
   {
     id: 'form-filler',

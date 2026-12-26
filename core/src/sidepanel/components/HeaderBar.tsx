@@ -4,7 +4,7 @@ import type { Settings } from '@/lib/types';
 import { PROFILE_TO_MODEL, resolveOllamaModel } from '@/lib/types';
 import { Icon } from './Icon';
 
-export type View = 'task' | 'history' | 'skills' | 'vault' | 'schedule' | 'settings';
+export type View = 'task' | 'history' | 'schedule' | 'settings';
 
 const PROVIDER_OPTIONS: { value: Settings['provider']; label: string }[] = [
   { value: 'ollama', label: 'Ollama (Local)' },
@@ -18,24 +18,6 @@ const PROVIDER_OPTIONS: { value: Settings['provider']; label: string }[] = [
   { value: 'siliconflow', label: 'SiliconFlow' },
   { value: 'openai-compatible', label: 'OpenAI-compatible' },
 ];
-
-interface ActiveTabInfo {
-  host: string;
-  restricted: boolean;
-}
-
-function parseTabInfo(url?: string): ActiveTabInfo | null {
-  if (!url) return null;
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-      return { host: parsed.hostname.replace(/^www\./, ''), restricted: false };
-    }
-    return { host: `${parsed.protocol.replace(':', '')} page`, restricted: true };
-  } catch {
-    return null;
-  }
-}
 
 export function ollamaModelName(settings: Settings): string {
   return resolveOllamaModel(settings.ollamaModel, PROFILE_TO_MODEL[settings.profile]);
@@ -63,7 +45,7 @@ function compactModelLabel(value: string): string {
     .replace(/\bnon reasoning\b/i, '')
     .replace(/\s+/g, ' ')
     .trim();
-  if (/^claude/i.test(cleaned)) return 'Claude 3.7';
+  if (/^claude/i.test(cleaned)) return 'Claude';
   if (/^gpt 5 mini$/i.test(cleaned)) return 'GPT-5 Mini';
   if (/^grok 4 1 fast/i.test(cleaned)) return 'Grok 4.1 Fast';
   if (/gemma 4 31b/i.test(cleaned)) return 'Gemma 4 31B';
@@ -99,55 +81,21 @@ function getEditableModelValue(settings: Settings): { key: keyof Settings; value
 
 export function HeaderBar({
   logoUrl,
-  statusTone,
   view,
   setView,
   settings,
   updateSetting,
   ollamaModels,
-  hasTask,
-  canResetTask,
-  onNewTask,
 }: {
   logoUrl: string;
-  statusTone: string;
   view: View;
   setView: (v: View) => void;
   settings: Settings;
   updateSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
   ollamaModels?: string[];
-  hasTask: boolean;
-  canResetTask: boolean;
-  onNewTask: () => void;
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [tabInfo, setTabInfo] = useState<ActiveTabInfo | null>(null);
   const pickerRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (typeof chrome === 'undefined' || !chrome.tabs?.query) return undefined;
-
-    const refreshTab = () => {
-      chrome.tabs
-        .query({ active: true, currentWindow: true })
-        .then((tabs) => setTabInfo(parseTabInfo(tabs[0]?.url)))
-        .catch(() => {});
-    };
-
-    refreshTab();
-
-    const onActivated = () => refreshTab();
-    const onUpdated = (_tabId: number, changeInfo: { url?: string; status?: string }) => {
-      if (changeInfo.url || changeInfo.status === 'complete') refreshTab();
-    };
-
-    chrome.tabs.onActivated?.addListener(onActivated);
-    chrome.tabs.onUpdated?.addListener(onUpdated);
-    return () => {
-      chrome.tabs.onActivated?.removeListener(onActivated);
-      chrome.tabs.onUpdated?.removeListener(onUpdated);
-    };
-  }, []);
 
   useEffect(() => {
     if (!pickerOpen) return undefined;
@@ -171,139 +119,98 @@ export function HeaderBar({
   const editableModel = getEditableModelValue(settings);
 
   return (
-    <>
-      <header className="header">
-        <div className="brand-group">
-          <h1>
-            <span className="brand-mark">
-              <img src={logoUrl} alt="" />
-              <span className={`brand-status ${statusTone}`} />
-            </span>
-            <span className="brand-text">
-              <span className="brand-name">WebOperator</span>
-              {tabInfo && (
-                <span
-                  className={tabInfo.restricted ? 'active-tab-pill restricted' : 'active-tab-pill'}
-                  title={tabInfo.restricted ? 'Chrome blocks extensions on system pages' : `Target tab: ${tabInfo.host}`}
-                >
-                  <span className="active-tab-dot" />
-                  {tabInfo.host}
-                </span>
-              )}
-            </span>
-          </h1>
-        </div>
-
-        <div className="header-actions" ref={pickerRef}>
-          <button
-            type="button"
-            className={pickerOpen ? 'model-chip open' : 'model-chip'}
-            aria-expanded={pickerOpen}
-            aria-label={`Model: ${fullModel}`}
-            onClick={() => setPickerOpen((prev) => !prev)}
-            title={`Active: ${fullModel} (click to switch model)`}
-          >
-            <span className="model-chip-label">{compactModelLabel(fullModel)}</span>
-            <Icon name="chevron-down" />
-          </button>
-
-          {hasTask && (
-            <button
-              type="button"
-              className="icon-btn"
-              title={canResetTask ? 'New task' : 'Stop current task before starting a new one'}
-              aria-label="New task"
-              disabled={!canResetTask}
-              onClick={() => {
-                onNewTask();
-                setView('task');
-              }}
-            >
-              <Icon name="plus" />
-            </button>
-          )}
-
-          <button
-            type="button"
-            className={view === 'settings' ? 'icon-btn active' : 'icon-btn'}
-            title="Settings"
-            aria-label="Settings"
-            onClick={() => {
-              setPickerOpen(false);
-              setView(view === 'settings' ? 'task' : 'settings');
-            }}
-          >
-            <Icon name="settings" />
-            <span className="sr-only">Settings</span>
-          </button>
-
-          {pickerOpen && (
-            <div className="model-popover" role="dialog" aria-label="Quick model switcher">
-              <div className="model-popover-section">
-                <span className="model-popover-label">Provider</span>
-                <div className="model-provider-grid">
-                  {PROVIDER_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      className={settings.provider === opt.value ? 'model-provider-btn active' : 'model-provider-btn'}
-                      onClick={() => updateSetting('provider', opt.value)}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="model-popover-section">
-                <label className="model-popover-field">
-                  <span className="model-popover-label">Model ID</span>
-                  <input
-                    value={editableModel.value}
-                    placeholder={editableModel.placeholder}
-                    onChange={(e) => updateSetting(editableModel.key, e.target.value as never)}
-                  />
-                </label>
-                {settings.provider === 'ollama' && ollamaModels && ollamaModels.length > 0 && (
-                  <div className="model-preset-chips">
-                    {ollamaModels.slice(0, 6).map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        className={ollamaModelName(settings) === m ? 'model-preset-chip active' : 'model-preset-chip'}
-                        onClick={() => updateSetting('ollamaModel', m)}
-                      >
-                        {m}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="model-popover-footer">
-                <button
-                  type="button"
-                  className="text-btn"
-                  onClick={() => {
-                    setPickerOpen(false);
-                    setView('settings');
-                  }}
-                >
-                  API keys &amp; advanced settings →
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      </header>
-
+    <header className="header">
+      <img className="brand-mark" src={logoUrl} alt="WebOperator" />
       <nav className="tab-nav" aria-label="Views">
         <button className={view === 'task' ? 'tab-item active' : 'tab-item'} onClick={() => setView('task')}>Task</button>
         <button className={view === 'history' ? 'tab-item active' : 'tab-item'} onClick={() => setView('history')}>History</button>
         <button className={view === 'schedule' ? 'tab-item active' : 'tab-item'} onClick={() => setView('schedule')}>Schedule</button>
-        <button className={view === 'skills' ? 'tab-item active' : 'tab-item'} onClick={() => setView('skills')}>Skills</button>
-        <button className={view === 'vault' ? 'tab-item active' : 'tab-item'} onClick={() => setView('vault')}>Vault</button>
       </nav>
-    </>
+      <div className="header-actions" ref={pickerRef}>
+        <button
+          type="button"
+          className={pickerOpen ? 'model-chip open' : 'model-chip'}
+          aria-expanded={pickerOpen}
+          aria-label={`Model: ${fullModel}`}
+          onClick={() => setPickerOpen((prev) => !prev)}
+          title={`Active: ${fullModel} (click to switch model)`}
+        >
+          <span className="model-chip-label">{compactModelLabel(fullModel)}</span>
+          <Icon name="chevron-down" />
+        </button>
+
+        <button
+          type="button"
+          className={view === 'settings' ? 'icon-btn active' : 'icon-btn'}
+          title="Settings"
+          aria-label="Settings"
+          onClick={() => {
+            setPickerOpen(false);
+            setView(view === 'settings' ? 'task' : 'settings');
+          }}
+        >
+          <Icon name="settings" />
+          <span className="sr-only">Settings</span>
+        </button>
+
+        {pickerOpen && (
+          <div className="model-popover" role="dialog" aria-label="Quick model switcher">
+            <div className="model-popover-section">
+              <span className="model-popover-label">Provider</span>
+              <div className="model-provider-grid">
+                {PROVIDER_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className={settings.provider === opt.value ? 'model-provider-btn active' : 'model-provider-btn'}
+                    onClick={() => updateSetting('provider', opt.value)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="model-popover-section">
+              <label className="model-popover-field">
+                <span className="model-popover-label">Model ID</span>
+                <input
+                  value={editableModel.value}
+                  placeholder={editableModel.placeholder}
+                  onChange={(e) => updateSetting(editableModel.key, e.target.value as never)}
+                />
+              </label>
+              {settings.provider === 'ollama' && ollamaModels && ollamaModels.length > 0 && (
+                <div className="model-preset-chips">
+                  {ollamaModels.slice(0, 6).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      className={ollamaModelName(settings) === m ? 'model-preset-chip active' : 'model-preset-chip'}
+                      onClick={() => updateSetting('ollamaModel', m)}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="model-popover-footer">
+              <button
+                type="button"
+                className="text-btn"
+                onClick={() => {
+                  setPickerOpen(false);
+                  setView('settings');
+                }}
+              >
+                API keys &amp; advanced settings →
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </header>
   );
 }

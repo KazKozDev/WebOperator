@@ -159,11 +159,6 @@ export function App() {
   }
 
 
-  const running = isStarting || task?.status === 'running' || task?.status === 'planning';
-  const paused = task?.status === 'paused';
-  const needsConfirmation = isConfirmationCheckpoint(task);
-  const statusTone = startError || (task?.status === 'failed' && !needsConfirmation) ? 'error' : paused || task?.status === 'stopped' ? 'paused' : running ? 'running' : '';
-  const canResetTask = Boolean(task && !isStarting && ['done', 'failed', 'stopped'].includes(task.status));
 
   function resetTask() {
     setTask(null);
@@ -177,15 +172,11 @@ export function App() {
     <div className="app">
       <HeaderBar
         logoUrl={logoUrl}
-        statusTone={statusTone}
         view={view}
         setView={setView}
         settings={settings}
         updateSetting={updateSetting}
         ollamaModels={ollamaStatus?.ok ? ollamaStatus.models : undefined}
-        hasTask={Boolean(task)}
-        canResetTask={canResetTask}
-        onNewTask={resetTask}
       />
 
       {settings.provider === 'ollama' && ollamaStatus && !ollamaStatus.ok && (
@@ -205,7 +196,7 @@ export function App() {
       )}
 
       {view === 'task' ? (
-        <TaskView goal={goal} setGoal={setGoal} task={task} start={start} isStarting={isStarting} detectedSkills={detectedSkills} onResumeCheckpoint={resumeCheckpoint} attachments={attachments} isAttaching={isAttaching} attachError={attachError} onAttach={addAttachments} onRemoveAttachment={(id) => setAttachments((list) => list.filter((a) => a.id !== id))} />
+        <TaskView onNewTask={resetTask} goal={goal} setGoal={setGoal} task={task} start={start} isStarting={isStarting} detectedSkills={detectedSkills} onResumeCheckpoint={resumeCheckpoint} attachments={attachments} isAttaching={isAttaching} attachError={attachError} onAttach={addAttachments} onRemoveAttachment={(id) => setAttachments((list) => list.filter((a) => a.id !== id))} />
       ) : view === 'history' ? (
         <HistoryView
           onReplay={(g) => { setGoal(g); void start(g); }}
@@ -217,12 +208,13 @@ export function App() {
         />
       ) : view === 'schedule' ? (
         <ScheduleView onOpenTask={(t) => { setTask(t); setView('task'); }} />
-      ) : view === 'skills' ? (
-        <SkillsView settings={settings} updateSetting={updateSetting} />
-      ) : view === 'vault' ? (
-        <VaultView />
       ) : (
-        <SettingsPanel settings={settings} updateSetting={updateSetting} />
+        <SettingsPanel
+          settings={settings}
+          updateSetting={updateSetting}
+          skills={<SkillsSection settings={settings} updateSetting={updateSetting} />}
+          vault={<VaultSection />}
+        />
       )}
 
     </div>
@@ -430,7 +422,8 @@ async function requestTabAccess(url?: string): Promise<void> {
   }
 }
 
-function TaskView({ goal, setGoal, task, start, isStarting, detectedSkills, onResumeCheckpoint, attachments, isAttaching, attachError, onAttach, onRemoveAttachment }: {
+function TaskView({ onNewTask, goal, setGoal, task, start, isStarting, detectedSkills, onResumeCheckpoint, attachments, isAttaching, attachError, onAttach, onRemoveAttachment }: {
+  onNewTask: () => void;
   goal: string;
   setGoal: (g: string) => void;
   task: AgentTask | null;
@@ -486,30 +479,7 @@ function TaskView({ goal, setGoal, task, start, isStarting, detectedSkills, onRe
           </div>
         ))}
 
-        {!task ? (
-          <div className="empty-state">
-            <div className="empty-intro">Describe a goal in plain language and the agent will drive the active tab to reach it. Try one of these to start:</div>
-            <div className="prompt-cloud">
-              <div className="prompt-chip-wrap">
-                <button className="prompt-chip" onClick={() => setGoal('Open the current page and briefly summarize the key points')}>
-                  <Icon name="file-text" />
-                  <span className="prompt-chip-text">Summarize the current page</span>
-                  <Icon name="arrow-up-right" />
-                </button>
-                <button className="prompt-chip" onClick={() => setGoal('Scroll through the page and take a screenshot of what you see')}>
-                  <Icon name="camera" />
-                  <span className="prompt-chip-text">Scroll and screenshot the page</span>
-                  <Icon name="arrow-up-right" />
-                </button>
-                <button className="prompt-chip" onClick={() => setGoal('Compare information across the currently open tabs')}>
-                  <Icon name="layers" />
-                  <span className="prompt-chip-text">Compare info across tabs</span>
-                  <Icon name="arrow-up-right" />
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : (
+        {task && (
           <div className="conversation-turn current-turn">
             <UserGoalCard goal={task.goal} attachments={task.attachments} />
 
@@ -563,6 +533,7 @@ function TaskView({ goal, setGoal, task, start, isStarting, detectedSkills, onRe
       )}
 
       <Composer
+        onNewTask={onNewTask}
         goal={goal}
         setGoal={setGoal}
         task={task}
@@ -737,7 +708,7 @@ function HistoryView({
 
 
 
-function SkillsView({ settings, updateSetting }: {
+function SkillsSection({ settings, updateSetting }: {
   settings: Settings;
   updateSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
 }) {
@@ -828,7 +799,7 @@ function SkillsView({ settings, updateSetting }: {
   }
 
   return (
-    <section className="view active page-view skills-view">
+    <section className="settings-advanced-body">
       <div className="page-note">Domain playbooks auto-activate when a task matches; toggle one on to pin it for every run.</div>
 
 
@@ -948,7 +919,7 @@ function SkillsView({ settings, updateSetting }: {
 }
 
 
-function VaultView() {
+function VaultSection() {
   const [entries, setEntries] = useState<CredentialSummary[]>([]);
   const [isCreating, setIsCreating] = useState(false);
   const [origin, setOrigin] = useState('');
@@ -1000,7 +971,7 @@ function VaultView() {
   }
 
   return (
-    <section className="view active page-view settings-view">
+    <section className="settings-advanced-body">
       <div className="page-note">Secure local credential storage. Passwords are saved safely in your encrypted extension environment for automated logins.</div>
 
       <div className="section-header-row">

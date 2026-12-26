@@ -16,15 +16,16 @@ async function loadRenderer() {
 }
 
 describe('side panel startup', () => {
-  it('renders navigation, starter prompts and the task input before loading settings', async () => {
+  it('renders navigation and the task input without starter prompts', async () => {
     const { App } = await loadRenderer();
 
     const html = renderToStaticMarkup(createElement(App));
 
     expect(html).toContain('WebOperator');
+    expect(html).not.toMatch(/brand-status|active-tab-pill/);
     expect(html).toContain('aria-label="Settings"');
     expect(html).toContain('Settings');
-    expect(html).toContain('Summarize the current page');
+    expect(html).not.toMatch(/Describe a goal in plain language|Summarize the current page|Scroll and screenshot the page|Compare info across tabs/);
     expect(html).toContain('<textarea');
     expect(html).toContain('aria-label="Improve task prompt"');
     expect(html.indexOf('aria-label="Attach file"')).toBeLessThan(html.indexOf('aria-label="Improve task prompt"'));
@@ -59,6 +60,7 @@ describe('side panel startup', () => {
       attachError: null,
       onAttach: vi.fn(),
       onRemoveAttachment: vi.fn(),
+      onNewTask: vi.fn(),
       onStart: vi.fn(),
       onPauseToggle: vi.fn(),
       onStop: vi.fn(),
@@ -66,18 +68,18 @@ describe('side panel startup', () => {
     expect(runningComposer).toContain('Pause');
     expect(runningComposer).toContain('aria-label="Stop"');
 
-    const headerWithTask = renderToStaticMarkup(createElement(HeaderBar, {
+    const header = renderToStaticMarkup(createElement(HeaderBar, {
       logoUrl: 'icon.png',
-      statusTone: '',
       view: 'task',
       setView: vi.fn(),
       settings: DEFAULT_SETTINGS,
       updateSetting: vi.fn(),
-      hasTask: true,
-      canResetTask: true,
-      onNewTask: vi.fn(),
     }));
-    expect(headerWithTask).toContain('aria-label="New task"');
+    expect(runningComposer).toContain('aria-label="New task" disabled');
+    expect(header).not.toContain('aria-label="New task"');
+    expect(header).toContain('alt="WebOperator"');
+    expect(header).not.toContain('>WebOperator<');
+    expect(header).not.toMatch(/>(Skills|Vault)<\/button>/);
   });
 });
 
@@ -296,7 +298,11 @@ describe('task trace and sticky action cards', () => {
     const geminiHtml = renderToStaticMarkup(createElement(SettingsPanel, {
       settings: { ...DEFAULT_SETTINGS, provider: 'gemini', geminiApiKey: 'AIza-test' },
       updateSetting: vi.fn(),
+      skills: 'Skills content',
+      vault: 'Vault content',
     }));
+    expect(geminiHtml).toContain('<summary>Skills</summary></details>');
+    expect(geminiHtml).toContain('<summary>Vault</summary></details>');
     expect(geminiHtml.match(/Gemini API Key/g)).toHaveLength(1);
     expect(geminiHtml.match(/Gemini Model/g)).toHaveLength(1);
     expect(geminiHtml).toContain('aria-label="Show secret"');

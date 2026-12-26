@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appendResearchSources, recordResearchNote, researchProgress, researchReportIssue, type ResearchNote } from './deep-research';
+import { appendResearchSources, dedupeSourceLists, recordResearchNote, researchProgress, researchReportIssue, type ResearchNote } from './deep-research';
 import { classifyTask } from './skills';
 import { selectAgentTools } from './tools';
 import type { A11ySnapshot } from './types';
@@ -43,5 +43,37 @@ describe('Deep Research', () => {
     expect(researchReportIssue('Results [S1] [S3]', restored)).toBeUndefined();
     expect(researchReportIssue('Results [S1] [S3] [S99]', restored)).toBeTruthy();
     expect(appendResearchSources('Results [S1] [S3]', restored)).toContain('[S1] https://example.org/report');
+  });
+});
+
+describe('research source list', () => {
+  const first = 'https://example.org/report';
+  const second = 'https://example.net/study';
+  const notes = [first, second, first].map(url => ({ ...args, url }));
+
+  it('collapses duplicate model bibliographies but preserves different ones', () => {
+    const sources = `### Источники\n- ${first}\n- ${second}`;
+    expect(dedupeSourceLists(`Ответ\n\n${sources}\n\n${sources}`)).toBe(`Ответ\n\n${sources}`);
+    const different = `Ответ\n\n${sources}\n\n**Sources:**\n- ${second}`;
+    expect(dedupeSourceLists(different)).toBe(different);
+  });
+
+  it('keeps model sources and adds only missing pages once', () => {
+    const summary = `Findings [S1] [S2] [S3] [S1]\n\n**Источники:**\n- [S1] [Report](${first}#data)`;
+    const result = appendResearchSources(summary, notes);
+    expect(result.split(first)).toHaveLength(2);
+    expect(result).toContain('[S2] ' + second);
+    expect(result).toContain('Findings [S1] [S2] [S3] [S1]');
+    expect(appendResearchSources(result, notes)).toBe(result);
+  });
+
+  it('groups citations from one page and distinguishes similar URLs', () => {
+    const summary = `Results [S1] [S3]\n\nSee ${first}-archive`;
+    expect(appendResearchSources(summary, notes)).toBe(summary + '\n\n[S1] [S3] ' + first);
+  });
+
+  it('does not repeat a complete list supplied by the model', () => {
+    const summary = `Results [S1] [S2]\n\n## Sources\n1. [S1] ${first}\n2. [S2] ${second}`;
+    expect(appendResearchSources(summary, notes)).toBe(summary);
   });
 });

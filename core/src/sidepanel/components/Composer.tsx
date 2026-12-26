@@ -18,6 +18,7 @@ export function Composer({
   attachError,
   onAttach,
   onRemoveAttachment,
+  onNewTask,
   onStart,
   onPauseToggle,
   onStop,
@@ -33,10 +34,12 @@ export function Composer({
   attachError: string | null;
   onAttach: (files: FileList | File[] | null) => void;
   onRemoveAttachment: (id: string) => void;
+  onNewTask: () => void;
   onStart: (text?: string) => void;
   onPauseToggle: () => void;
   onStop: () => void;
 }) {
+  const canResetTask = Boolean(task && !isStarting && ['done', 'failed', 'stopped'].includes(task.status));
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [isRefining, setIsRefining] = useState(false);
@@ -216,6 +219,21 @@ export function Composer({
 
         <div className="composer-toolbar">
           <div className="composer-tools">
+            {task && (
+              <button
+                type="button"
+                className="voice-btn"
+                title={canResetTask ? 'New task' : 'Stop current task before starting a new one'}
+                aria-label="New task"
+                disabled={!canResetTask}
+                onClick={() => {
+                  onNewTask();
+                  textareaRef.current?.focus();
+                }}
+              >
+                <Icon name="plus" />
+              </button>
+            )}
             <input
               ref={fileInputRef}
               type="file"

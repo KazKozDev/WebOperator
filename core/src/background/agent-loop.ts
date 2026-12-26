@@ -1,4 +1,4 @@
-import { appendResearchSources, recordResearchNote, researchProgress, researchReportIssue } from '@/lib/deep-research';
+import { appendResearchSources, dedupeSourceLists, recordResearchNote, researchProgress, researchReportIssue } from '@/lib/deep-research';
 import { applyBatch, compactRows, incomplete, progress, type PageRows, type TextChunk } from '@/lib/collection';
 import { chat, OllamaError, type DroppedCapability, type OllamaChatOptions, type OllamaChatResult, type OllamaMessage } from '@/lib/ollama-client';
 import { chatDeepSeek, chatOpenAI, chatOpenRouter, chatSiliconFlow, chatXai } from '@/lib/openai-client';
@@ -1570,7 +1570,10 @@ export async function runTask(task: AgentTask, deps: AgentDeps): Promise<AgentTa
           continue;
         }
 
-        if (deepResearch) toolCall.arguments.summary = appendResearchSources(doneSummary, task.researchNotes ?? []);
+        if (deepResearch || typeof toolCall.arguments.summary === 'string') {
+          const summary = dedupeSourceLists(doneSummary);
+          toolCall.arguments.summary = deepResearch ? appendResearchSources(summary, task.researchNotes ?? []) : summary;
+        }
         step.result = { ok: true, durationMs: 0, extracted: toolCall.arguments.summary };
         step.status = 'ok';
         step.finishedAt = Date.now();

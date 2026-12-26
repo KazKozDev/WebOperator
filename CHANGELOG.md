@@ -11,6 +11,22 @@ evals.
 
 ## [Unreleased]
 
+## [1.8.0] — 2026-12-26
+
+### Changed
+
+- The side panel fits navigation, the model picker and settings in one row. Start a new task from the composer after a run finishes.
+- Skills and Vault now expand at the bottom of Settings. The Task view opens without starter prompts.
+- Site searches and fact checks use the Researcher skill. Explicit deep research requests take priority over general research.
+
+### Fixed
+
+- A new check removes identical trailing source lists from model answers. Deep Research adds missing source links and groups citations from the same page.
+
+### Security
+
+- Updated dependencies to address advisories in `semver`, `css-what` and `domutils`.
+
 ## [1.7.5] — 2026-12-09
 
 ### Changed
@@ -276,7 +292,8 @@ plan → act → verify loop, with local and remote model providers, scheduled
 tasks, history with inspectable traces, and an MCP bridge exposing the browser
 as a tool to external agents.
 
-[Unreleased]: https://github.com/KazKozDev/WebOperator/compare/v1.7.5...HEAD
+[Unreleased]: https://github.com/KazKozDev/WebOperator/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/KazKozDev/WebOperator/compare/47cbaa6...v1.8.0
 [1.7.5]: https://github.com/KazKozDev/WebOperator/compare/v1.7.4...v1.7.5
 [1.7.4]: https://github.com/KazKozDev/WebOperator/compare/v1.7.3...v1.7.4
 [1.7.3]: https://github.com/KazKozDev/WebOperator/compare/v1.7.2...v1.7.3

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import type { Settings } from '@/lib/types';
 import { sendToSW } from '@/lib/messaging';
@@ -77,10 +77,25 @@ function splitList(v: string): string[] {
   return v.split(',').map((s) => s.trim()).filter(Boolean);
 }
 
+function SettingsAccordion({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <details className="settings-advanced" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>{title}</summary>
+      {open && children}
+    </details>
+  );
+}
+
 export function SettingsPanel({
   settings,
   updateSetting,
+  skills,
+  vault,
 }: {
+  skills: ReactNode;
+  vault: ReactNode;
   settings: Settings;
   updateSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
 }) {
@@ -510,6 +525,9 @@ export function SettingsPanel({
             </div>
           </div>
         </details>
+
+        <SettingsAccordion title="Skills">{skills}</SettingsAccordion>
+        <SettingsAccordion title="Vault">{vault}</SettingsAccordion>
       </div>
     </section>
   );
