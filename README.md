@@ -1,4 +1,4 @@
-# WebOperator — AI browser agent and MCP server for Chrome automation
+# WebOperator — AI browser agent for Chrome automation
 
 Ask WebOperator to compare two tabs, collect a list across pages or check a release feed every week. It works in your current browser session, so it can use sites where you’re already signed in.
 
@@ -10,7 +10,6 @@ Follow the steps in Chrome’s side panel. You can pause a run, inspect what the
 
 Chrome 120+ · Local or hosted models · 45 MCP tools · MIT
 
----
 
 ## Quick start
 
@@ -148,8 +147,6 @@ The bridge listens on `127.0.0.1:8765` by default. It uses `WEBOPERATOR_API_TOKE
 ## Requirements
 
 Use Chrome 120 or later and a tool-capable model. The unpacked extension also runs in Brave. The source build requires Node.js 24 or later and npm. The bridge installer supports macOS and Linux.
-
-## Limitations
 
 Pages can change between observation and action. Canvas controls may expose little text, and login challenges or bot detection can interrupt a run. Review the trace before retrying a submission. See [known limitations](docs/known-limitations.md) and [model evaluations](docs/evals.md).
 
