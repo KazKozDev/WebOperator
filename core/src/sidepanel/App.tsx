@@ -720,7 +720,7 @@ function HistoryView({
                       <div className="history-meta">
                         <span className="item-meta step-detail">{new Date(t.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                         <span className={`status-pill status-${t.status}`} title={t.status}>
-                          {t.status === 'done' ? '✓' : t.status === 'failed' ? '✕' : t.status === 'stopped' ? '⏹ stopped' : t.status}
+                          {t.status === 'done' ? '✓' : t.status === 'failed' ? '✕' : t.status === 'stopped' ? '■' : t.status}
                         </span>
                       </div>
                     </div>
