@@ -415,6 +415,8 @@ export type SWMessage =
   | { kind: 'settings:update'; patch: Partial<Settings> }
   | { kind: 'task:list' }
   | { kind: 'task:get'; id: string }
+  | { kind: 'task:delete'; id: string }
+  | { kind: 'task:clear' }
   | { kind: 'eval:startTask'; goal: string; startUrl?: string; tabId?: number; settingsPatch?: Partial<Settings> }
   | { kind: 'eval:getTask'; id: string }
   | { kind: 'eval:waitTask'; id: string; timeoutMs?: number }

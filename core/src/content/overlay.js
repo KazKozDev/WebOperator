@@ -1,4 +1,4 @@
-/* global innerWidth, innerHeight, document */
+/* global innerWidth, innerHeight, document, clearTimeout, setTimeout */
 // Loaded by the content script and on demand by the service worker in the same isolated world.
 (() => {
   const key = Symbol.for('weboperator.virtualCursor');
@@ -20,7 +20,6 @@
         host.setAttribute('aria-hidden', 'true');
         host.style.cssText = 'all:initial!important;display:block!important;position:fixed!important;inset:0 auto auto 0!important;width:0!important;height:0!important;pointer-events:none!important;z-index:2147483647!important;';
         const root = host.attachShadow({ mode: 'closed' });
-        const ns = 'http://www.w3.org/2000/svg';
         const arrow = document.createElement('i');
         arrow.style.cssText = 'display:block;position:absolute;left:-10px;top:-10px;width:20px;height:20px;border-radius:50%;background:#9aa0aacc;border:1px solid #ffffffaa;box-shadow:0 1px 4px #0006;pointer-events:none';
         ring = document.createElement('i');

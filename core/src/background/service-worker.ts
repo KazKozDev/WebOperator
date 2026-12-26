@@ -28,6 +28,8 @@ import {
   saveStep,
   listTasks,
   getTask,
+  deleteTask,
+  clearTasks,
   loadSteps,
   updateScheduledTask,
   db,
@@ -125,6 +127,17 @@ async function handle(msg: SWMessage): Promise<unknown> {
       if (!task) return null;
       task.steps = await loadSteps(msg.id);
       return displayTask(task);
+    }
+    case 'task:delete': {
+      state.stopped.add(msg.id);
+      state.paused.delete(msg.id);
+      state.pendingConfirms.get(msg.id)?.resolve(false);
+      await deleteTask(msg.id);
+      return (await listTasks()).map(displayTask);
+    }
+    case 'task:clear': {
+      await clearTasks();
+      return [];
     }
     case 'eval:startTask': return startEvalTask(msg);
     case 'eval:getTask': return getEvalTask(msg.id);

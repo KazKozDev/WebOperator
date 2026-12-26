@@ -2,6 +2,18 @@ import { progress } from '@/lib/collection';
 import { useState } from 'react';
 import type { AgentTask } from '@/lib/types';
 import { renderMarkdown } from '../utils/markdown';
+import { describeStepHeadline } from '../utils/tool-description';
+
+function pendingStatusCopy(task: AgentTask): string {
+  if (task.status === 'planning' || task.steps.length === 0) {
+    return 'Planning execution steps…';
+  }
+  const latest = task.steps[task.steps.length - 1];
+  if (latest) {
+    return `Step ${latest.index + 1} · ${describeStepHeadline(latest)}`;
+  }
+  return 'Working on the active tab…';
+}
 
 export function AnswerPanel({
   answer,
@@ -26,12 +38,10 @@ export function AnswerPanel({
   const fallback = isFailed
     ? (task.error ? `Error: ${task.error}` : 'Task stopped before producing a final answer.')
     : isStopped
-      ? 'Stopped. Summarizing what was collected...'
-      : 'Waiting for the final answer...';
+      ? 'Stopped. Summarizing what was collected…'
+      : pendingStatusCopy(task);
 
   const textToCopy = answer ?? (isFailed ? fallback : '');
-
-  const headerBtnStyle = { fontSize: '11px', color: 'var(--text2)', background: 'transparent', border: 'none', padding: '0 2px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' } as const;
 
   const copyAnswer = async () => {
     if (!textToCopy) return;
@@ -58,57 +68,82 @@ export function AnswerPanel({
 
   return (
     <section className={`answer-panel ${tone}`}>
-      <div className="answer-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div className="answer-label">{needsConfirmation ? 'Needs confirmation' : isStopped ? 'Stopped — partial result' : isFinished ? (isFailed ? 'Stopped with issue' : 'Answer') : 'Answer pending'}</div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+      <div className="answer-header">
+        <div className="answer-label">
+          {needsConfirmation
+            ? 'Needs confirmation'
+            : isStopped
+              ? 'Stopped — partial result'
+              : isFinished
+                ? (isFailed ? 'Stopped with issue' : 'Answer')
+                : task.status === 'paused'
+                  ? 'Paused'
+                  : 'In progress'}
+        </div>
+        <div className="answer-header-actions">
           {textToCopy && (
             <button
               type="button"
-              className="icon-btn-text"
-              style={headerBtnStyle}
+              className="answer-action-btn"
               onClick={copyAnswer}
               title="Copy answer"
             >
               {copied ? '✓ Copied' : 'Copy'}
             </button>
           )}
-          {onExport && (
+          {onExport && isFinished && (
             <button
               type="button"
-              className="icon-btn-text"
-              style={headerBtnStyle}
+              className="answer-action-btn"
               onClick={exportPdf}
               title="Save task report as PDF"
               disabled={exportState === 'exporting'}
             >
-              {exportState === 'exporting' ? 'Saving…' : exportState === 'done' ? '✓ Saved' : exportState === 'error' ? 'Export failed' : 'PDF'}
+              {exportState === 'exporting' ? 'Saving…' : exportState === 'done' ? '✓ Saved' : exportState === 'error' ? 'Failed' : 'PDF'}
             </button>
           )}
         </div>
       </div>
+
       <div className="answer-text" dangerouslySetInnerHTML={{ __html: renderMarkdown(answer ?? fallback) }} />
-      {task.collection && <details open={task.collection.rows.length > 0}>
-        <summary>Collected data · {progress(task.collection).split('\n')[0]}</summary>
-        <pre style={{ whiteSpace: 'pre-wrap' }}>{progress(task.collection)}</pre>
-        <ol>{task.collection.rows.map(row => <li key={row.key}>{row.text}</li>)}</ol>
-        {task.collection.documents.map(doc => <pre style={{ whiteSpace: 'pre-wrap' }} key={doc.source}>{doc.text}</pre>)}
-      </details>}
+
+      {task.collection && (
+        <details className="collection-collapse" open={task.collection.rows.length > 0}>
+          <summary className="collection-summary">
+            <span className="collection-title">Collected data</span>
+            <span className="collection-meta">{progress(task.collection).split('\n')[0]}</span>
+          </summary>
+          <div className="collection-body">
+            <pre className="collection-progress">{progress(task.collection)}</pre>
+            {task.collection.rows.length > 0 && (
+              <ol className="collection-rows">
+                {task.collection.rows.map((row, idx) => (
+                  <li key={row.key}>
+                    <span className="collection-row-idx">{idx + 1}.</span>
+                    <span>{row.text}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+            {task.collection.documents.map((doc) => (
+              <pre className="collection-doc" key={doc.source}>{doc.text}</pre>
+            ))}
+          </div>
+        </details>
+      )}
+
       {(isFailed || isStopped) && onResumeCheckpoint && (
-        <div className="answer-actions" style={{ marginTop: '10px', display: 'flex', justifyContent: 'flex-start' }}>
+        <div className="answer-actions">
           <button
             type="button"
-            className="secondary"
-            style={{ fontSize: '11px', padding: '4px 10px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+            className="action-btn ghost"
             onClick={() => onResumeCheckpoint(task.id)}
             title="Resume from last successful step"
           >
-            <span>↻</span> Resume from step
+            ↻ Resume from step
           </button>
         </div>
       )}
-
-
     </section>
   );
 }
-

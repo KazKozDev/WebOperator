@@ -22,11 +22,62 @@ describe('side panel startup', () => {
     const html = renderToStaticMarkup(createElement(App));
 
     expect(html).toContain('WebOperator');
+    expect(html).toContain('aria-label="Settings"');
     expect(html).toContain('Settings');
     expect(html).toContain('Summarize the current page');
     expect(html).toContain('<textarea');
     expect(html).toContain('aria-label="Improve task prompt"');
     expect(html.indexOf('aria-label="Attach file"')).toBeLessThan(html.indexOf('aria-label="Improve task prompt"'));
+    // Resting composer hides the Pause control until a task is running or paused.
+    expect(html).not.toContain('run-control-pill');
+  });
+
+  it('shows contextual Pause/Resume and New task controls according to task state', async () => {
+    await loadRenderer();
+    const { Composer } = await import('./components/Composer');
+    const { HeaderBar } = await import('./components/HeaderBar');
+    const { DEFAULT_SETTINGS } = await import('@/lib/types');
+
+    const runningComposer = renderToStaticMarkup(createElement(Composer, {
+      goal: '',
+      setGoal: vi.fn(),
+      task: {
+        id: 't1',
+        goal: 'Test',
+        tabId: 1,
+        status: 'running',
+        steps: [],
+        createdAt: 0,
+        updatedAt: 0,
+        profile: 'fast',
+      },
+      running: true,
+      paused: false,
+      isStarting: false,
+      attachments: [],
+      isAttaching: false,
+      attachError: null,
+      onAttach: vi.fn(),
+      onRemoveAttachment: vi.fn(),
+      onStart: vi.fn(),
+      onPauseToggle: vi.fn(),
+      onStop: vi.fn(),
+    }));
+    expect(runningComposer).toContain('Pause');
+    expect(runningComposer).toContain('aria-label="Stop"');
+
+    const headerWithTask = renderToStaticMarkup(createElement(HeaderBar, {
+      logoUrl: 'icon.png',
+      statusTone: '',
+      view: 'task',
+      setView: vi.fn(),
+      settings: DEFAULT_SETTINGS,
+      updateSetting: vi.fn(),
+      hasTask: true,
+      canResetTask: true,
+      onNewTask: vi.fn(),
+    }));
+    expect(headerWithTask).toContain('aria-label="New task"');
   });
 });
 
@@ -143,5 +194,111 @@ describe('answer link labels', () => {
   it('keeps literal URLs inside code intact', async () => {
     const { renderMarkdown } = await loadRenderer();
     expect(renderMarkdown('`https://example.com/a`')).toBe('<code>https://example.com/a</code>');
+  });
+});
+
+describe('task trace and sticky action cards', () => {
+  it('renders human-readable step headlines without raw screenshot clutter when collapsed', async () => {
+    await loadRenderer();
+    const { StepRow } = await import('./components/StepRow');
+    const step = {
+      id: 's1',
+      index: 0,
+      status: 'ok' as const,
+      startedAt: 100,
+      finishedAt: 900,
+      usedVision: true,
+      screenshotDataUrl: 'data:image/png;base64,AAAA',
+      toolCall: { name: 'click' as const, arguments: { ref: '@e12', label: 'Sign in', reason: 'open login form' } },
+      result: { ok: true, durationMs: 800 },
+    };
+
+    const collapsed = renderToStaticMarkup(createElement(StepRow, {
+      step,
+      profile: 'fast',
+      expanded: false,
+      onToggle: vi.fn(),
+    }));
+    expect(collapsed).toContain('Click &quot;Sign in&quot; — open login form');
+    expect(collapsed).toContain('800ms');
+    expect(collapsed).toContain('vision');
+    expect(collapsed).not.toContain('data:image/png;base64,AAAA');
+
+    const expanded = renderToStaticMarkup(createElement(StepRow, {
+      step,
+      profile: 'fast',
+      expanded: true,
+      onToggle: vi.fn(),
+    }));
+    expect(expanded).toContain('data:image/png;base64,AAAA');
+    expect(expanded).toContain('Tool call');
+  });
+
+  it('renders tactile actions in ConfirmBox, ChallengeBanner, and live status in AnswerPanel', async () => {
+    await loadRenderer();
+    const { ConfirmBox } = await import('./components/ConfirmBox');
+    const { ChallengeBanner } = await import('./components/ChallengeBanner');
+    const { AnswerPanel } = await import('./components/AnswerPanel');
+
+    const task = {
+      id: 't2',
+      goal: 'Submit order',
+      tabId: 7,
+      status: 'running' as const,
+      steps: [{
+        id: 's1',
+        index: 0,
+        status: 'running' as const,
+        startedAt: 0,
+        toolCall: { name: 'navigate' as const, arguments: { url: 'https://www.example.com/checkout' } },
+      }],
+      createdAt: 0,
+      updatedAt: 0,
+      profile: 'fast' as const,
+    };
+
+    const confirmHtml = renderToStaticMarkup(createElement(ConfirmBox, { task, onDecide: vi.fn() }));
+    expect(confirmHtml).toContain('Navigate to example.com/checkout');
+    expect(confirmHtml).toContain('Allow action');
+    expect(confirmHtml).toContain('Cancel');
+
+    const challengeHtml = renderToStaticMarkup(createElement(ChallengeBanner, {
+      pauseReason: {
+        kind: 'bot_challenge',
+        challengeType: 'recaptcha',
+        url: 'https://example.com/verify',
+        title: 'Verify you are human',
+        tabId: 7,
+        note: 'Solve challenge in tab',
+        since: 0,
+      },
+      onShowTab: vi.fn(),
+      onResume: vi.fn(),
+    }));
+    expect(challengeHtml).toContain('reCAPTCHA verification');
+    expect(challengeHtml).toContain('Show tab');
+    expect(challengeHtml).toContain('Solved — Resume');
+
+    const pendingAnswerHtml = renderToStaticMarkup(createElement(AnswerPanel, {
+      answer: null,
+      task,
+      isConfirmationCheckpoint: () => false,
+    }));
+    expect(pendingAnswerHtml).toContain('In progress');
+    expect(pendingAnswerHtml).toContain('Step 1 · Navigate to example.com/checkout');
+  });
+
+  it('renders labeled provider fields once and shows secret toggle when key is present', async () => {
+    await loadRenderer();
+    const { SettingsPanel } = await import('./components/SettingsPanel');
+    const { DEFAULT_SETTINGS } = await import('@/lib/types');
+
+    const geminiHtml = renderToStaticMarkup(createElement(SettingsPanel, {
+      settings: { ...DEFAULT_SETTINGS, provider: 'gemini', geminiApiKey: 'AIza-test' },
+      updateSetting: vi.fn(),
+    }));
+    expect(geminiHtml.match(/Gemini API Key/g)).toHaveLength(1);
+    expect(geminiHtml.match(/Gemini Model/g)).toHaveLength(1);
+    expect(geminiHtml).toContain('aria-label="Show secret"');
   });
 });

@@ -1,43 +1,26 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
-import type { AgentStep, AgentTask, CredentialSummary, CustomSkillDefinition, PromptRefinementResult, ScheduledTask, ScheduleRepeat, Settings, SWEvent, TaskAttachment } from '@/lib/types';
+import type { AgentStep, AgentTask, CredentialSummary, CustomSkillDefinition, ScheduledTask, ScheduleRepeat, Settings, SWEvent, TaskAttachment } from '@/lib/types';
 
-import { DEFAULT_SETTINGS, PROFILE_TO_MODEL, resolveOllamaModel } from '@/lib/types';
+import { DEFAULT_SETTINGS } from '@/lib/types';
 import { sendToSW } from '@/lib/messaging';
 import { loadConversation } from '@/lib/conversation';
 import { stageAttachment } from '@/lib/attachment-staging';
 import { ping } from '@/lib/ollama-client';
-import { formatTimings, latencyTarget } from '@/lib/benchmark';
 import { downloadPdf } from '@/lib/export';
 import { BUILT_IN_SKILLS, getSkill, SKILL_META, type ClassifiedSkill } from '@/lib/skills';
 import { useAgentPort } from './hooks/useAgentPort';
 import { Icon } from './components/Icon';
+import { HeaderBar, ollamaModelName, type View } from './components/HeaderBar';
+import { Composer } from './components/Composer';
 import { PlanPanel } from './components/PlanPanel';
 import { AnswerPanel } from './components/AnswerPanel';
 import { ConfirmBox } from './components/ConfirmBox';
-import { PromptRefinementPreview } from './components/PromptRefinementPreview';
-import { useVoiceInput } from './hooks/useVoiceInput';
-
-
-
-
-
-
-type View = 'task' | 'history' | 'skills' | 'vault' | 'schedule' | 'settings';
+import { ChallengeBanner } from './components/ChallengeBanner';
+import { StepRow } from './components/StepRow';
+import { SecretInput, SelectField, SettingsPanel } from './components/SettingsPanel';
 
 const logoUrl = chrome.runtime.getURL('public/icons/icon48.png');
-
-const CAPTCHA_TITLES: Record<NonNullable<AgentTask['pauseReason']>['challengeType'] & string, string> = {
-  cloudflare: 'Human verification',
-  recaptcha: 'reCAPTCHA verification',
-  hcaptcha: 'hCaptcha verification',
-  image: 'Image CAPTCHA',
-  slider: 'Slider puzzle',
-  audio: 'Audio CAPTCHA',
-  press_and_hold: 'Press & Hold verification',
-  pow: 'Proof-of-Work challenge',
-  unknown: 'Human verification / CAPTCHA',
-};
 
 export function App() {
   const [view, setView] = useState<View>('task');
@@ -133,7 +116,7 @@ export function App() {
   }
 
   /** Copies picked files to disk so the agent can hand their paths to a page's file input. */
-  async function addAttachments(files: FileList | null) {
+  async function addAttachments(files: FileList | File[] | null) {
     if (!files?.length) return;
     setAttachError(null);
     setIsAttaching(true);
@@ -180,38 +163,30 @@ export function App() {
   const paused = task?.status === 'paused';
   const needsConfirmation = isConfirmationCheckpoint(task);
   const statusTone = startError || (task?.status === 'failed' && !needsConfirmation) ? 'error' : paused || task?.status === 'stopped' ? 'paused' : running ? 'running' : '';
+  const canResetTask = Boolean(task && !isStarting && ['done', 'failed', 'stopped'].includes(task.status));
+
+  function resetTask() {
+    setTask(null);
+    setGoal('');
+    setAttachments([]);
+    setDetectedSkills([]);
+    setStartError(null);
+  }
 
   return (
     <div className="app">
-      <header className="header">
-        <h1>
-          <span className="brand-mark">
-            <img src={logoUrl} alt="" />
-            <span className={`brand-status ${statusTone}`} />
-          </span>
-          WebOperator
-        </h1>
-        <div className="header-actions">
-          <button
-            type="button"
-            className="model-chip"
-            style={{ cursor: 'pointer', background: 'transparent', border: 'none', padding: 0 }}
-            onClick={() => setView('settings')}
-            title={`Active: ${currentModelLabel(settings)} (click to open Settings)`}
-          >
-            {compactModelLabel(currentModelLabel(settings))}
-          </button>
-        </div>
-      </header>
-
-      <nav className="tab-nav" aria-label="Views">
-        <button className={view === 'task' ? 'tab-item active' : 'tab-item'} onClick={() => setView('task')}>Task</button>
-        <button className={view === 'history' ? 'tab-item active' : 'tab-item'} onClick={() => setView('history')}>History</button>
-        <button className={view === 'schedule' ? 'tab-item active' : 'tab-item'} onClick={() => setView('schedule')}>Schedule</button>
-        <button className={view === 'skills' ? 'tab-item active' : 'tab-item'} onClick={() => setView('skills')}>Skills</button>
-        <button className={view === 'vault' ? 'tab-item active' : 'tab-item'} onClick={() => setView('vault')}>Vault</button>
-        <button className={view === 'settings' ? 'tab-item active' : 'tab-item'} onClick={() => setView('settings')}>Settings</button>
-      </nav>
+      <HeaderBar
+        logoUrl={logoUrl}
+        statusTone={statusTone}
+        view={view}
+        setView={setView}
+        settings={settings}
+        updateSetting={updateSetting}
+        ollamaModels={ollamaStatus?.ok ? ollamaStatus.models : undefined}
+        hasTask={Boolean(task)}
+        canResetTask={canResetTask}
+        onNewTask={resetTask}
+      />
 
       {settings.provider === 'ollama' && ollamaStatus && !ollamaStatus.ok && (
         <div className="banner err">
@@ -230,12 +205,16 @@ export function App() {
       )}
 
       {view === 'task' ? (
-        <>
-        {task && <button className="text-btn" disabled={isStarting || !['done', 'failed', 'stopped'].includes(task.status)} onClick={() => { setTask(null); setGoal(''); setAttachments([]); setDetectedSkills([]); setStartError(null); }}>New chat</button>}
         <TaskView goal={goal} setGoal={setGoal} task={task} start={start} isStarting={isStarting} detectedSkills={detectedSkills} onResumeCheckpoint={resumeCheckpoint} attachments={attachments} isAttaching={isAttaching} attachError={attachError} onAttach={addAttachments} onRemoveAttachment={(id) => setAttachments((list) => list.filter((a) => a.id !== id))} />
-        </>
       ) : view === 'history' ? (
-        <HistoryView onReplay={(goal) => { setGoal(goal); start(goal); }} onOpen={(t) => { setTask(t); setView('task'); }} onResumeCheckpoint={resumeCheckpoint} />
+        <HistoryView
+          onReplay={(g) => { setGoal(g); void start(g); }}
+          onOpen={(t) => { setTask(t); setView('task'); }}
+          onResumeCheckpoint={resumeCheckpoint}
+          onDeleted={(id) => {
+            if (!id || task?.id === id) setTask(null);
+          }}
+        />
       ) : view === 'schedule' ? (
         <ScheduleView onOpenTask={(t) => { setTask(t); setView('task'); }} />
       ) : view === 'skills' ? (
@@ -253,6 +232,7 @@ export function App() {
 
 function ScheduleView({ onOpenTask }: { onOpenTask: (task: AgentTask) => void }) {
   const [items, setItems] = useState<ScheduledTask[]>([]);
+  const [isCreating, setIsCreating] = useState(false);
   const [name, setName] = useState('');
   const [goal, setGoal] = useState('');
   const [startUrl, setStartUrl] = useState('');
@@ -262,11 +242,13 @@ function ScheduleView({ onOpenTask }: { onOpenTask: (task: AgentTask) => void })
   const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
-    refreshSchedules();
-    chrome.tabs.query({ active: true, currentWindow: true }).then((tabs) => {
-      const url = tabs[0]?.url;
-      if (url && /^https?:/.test(url)) setStartUrl(url);
-    }).catch(() => {});
+    void refreshSchedules();
+    if (typeof chrome !== 'undefined' && chrome.tabs?.query) {
+      chrome.tabs.query({ active: true, currentWindow: true }).then((tabs) => {
+        const url = tabs[0]?.url;
+        if (url && /^https?:/.test(url)) setStartUrl(url);
+      }).catch(() => {});
+    }
   }, []);
 
   async function refreshSchedules() {
@@ -298,6 +280,7 @@ function ScheduleView({ onOpenTask }: { onOpenTask: (task: AgentTask) => void })
       setName('');
       setGoal('');
       setRunAt(toDatetimeLocal(Date.now() + 10 * 60 * 1000));
+      setIsCreating(false);
       setMessage('Scheduled task saved.');
     } catch (err) {
       setMessage(err instanceof Error ? err.message : String(err));
@@ -345,36 +328,64 @@ function ScheduleView({ onOpenTask }: { onOpenTask: (task: AgentTask) => void })
     <section className="view active page-view schedule-view">
       <div className="page-note">Schedule tasks to run at a specific time or on a recurring interval.</div>
 
-
-      <div className="ui-form schedule-form">
-        <input value={name} placeholder="Task name" onChange={(e) => setName(e.target.value)} />
-        <input value={startUrl} placeholder="Start URL" onChange={(e) => setStartUrl(e.target.value)} />
-        <input type="datetime-local" value={runAt} onChange={(e) => setRunAt(e.target.value)} />
-        <SelectField
-          value={repeat}
-          onChange={(value) => setRepeat(value as ScheduleRepeat)}
-          options={[
-            { value: 'once', label: 'Repeat: Once' },
-            { value: 'hourly', label: 'Repeat: Hourly' },
-            { value: 'daily', label: 'Repeat: Daily' },
-            { value: 'weekly', label: 'Repeat: Weekly' },
-          ]}
-        />
-        <textarea value={goal} placeholder="Goal" onChange={(e) => setGoal(e.target.value)} style={{ minHeight: '70px' }} />
-
-
-        <div className="action-row controls">
-          <button className="secondary" onClick={saveSchedule}>Save scheduled task</button>
-          <button className="secondary" onClick={refreshSchedules}>Refresh</button>
-        </div>
-        {message && <div className="settings-note">{message}</div>}
+      <div className="section-header-row">
+        <button
+          type="button"
+          className={isCreating ? 'section-toggle top open' : 'section-toggle top'}
+          aria-expanded={isCreating}
+          onClick={() => { setIsCreating((prev) => !prev); setMessage(null); }}
+        >
+          <span className="section-title">New scheduled task</span>
+          <span className="section-toggle-count">{items.length}</span>
+        </button>
+        {items.length > 0 && (
+          <button type="button" className="text-btn" onClick={() => void refreshSchedules()}>
+            Refresh
+          </button>
+        )}
       </div>
 
+      {isCreating && (
+        <div className="ui-form schedule-form">
+          <label>
+            Task name
+            <input value={name} placeholder="e.g. Morning Hacker News digest" onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label>
+            Start URL
+            <input value={startUrl} placeholder="https://news.ycombinator.com" onChange={(e) => setStartUrl(e.target.value)} />
+          </label>
+          <label>
+            First run
+            <input type="datetime-local" value={runAt} onChange={(e) => setRunAt(e.target.value)} />
+          </label>
+          <SelectField
+            value={repeat}
+            onChange={(value) => setRepeat(value as ScheduleRepeat)}
+            options={[
+              { value: 'once', label: 'Repeat: Once' },
+              { value: 'hourly', label: 'Repeat: Hourly' },
+              { value: 'daily', label: 'Repeat: Daily' },
+              { value: 'weekly', label: 'Repeat: Weekly' },
+            ]}
+          />
+          <label>
+            Goal
+            <textarea value={goal} placeholder="Describe what the agent should collect or do" onChange={(e) => setGoal(e.target.value)} style={{ minHeight: '72px' }} />
+          </label>
+
+          <div className="form-submit-row">
+            <button type="button" className="action-btn ghost" onClick={() => setIsCreating(false)}>Cancel</button>
+            <button type="button" className="action-btn primary" onClick={() => void saveSchedule()}>Save schedule</button>
+          </div>
+        </div>
+      )}
+
+      {message && <div className="settings-note">{message}</div>}
 
       <div className="ui-list schedule-list">
-
         {items.length === 0 ? (
-          <div className="page-empty">No scheduled tasks yet.</div>
+          <div className="page-empty">No scheduled tasks yet. Click &ldquo;New scheduled task&rdquo; above to create one.</div>
         ) : items.map((item) => (
           <div key={item.id} className="ui-list-item history-item">
             <div className="item-head step-head">
@@ -389,10 +400,10 @@ function ScheduleView({ onOpenTask }: { onOpenTask: (task: AgentTask) => void })
             {item.lastRunAt && <div className="item-meta step-detail">Last: {new Date(item.lastRunAt).toLocaleString()}</div>}
             {item.lastError && <div className="item-meta step-detail is-slow">{item.lastError}</div>}
             <div className="action-row controls">
-              <button className="secondary" disabled={busyId === item.id} onClick={() => toggleSchedule(item)}>{item.enabled ? 'Pause' : 'Enable'}</button>
-              <button className="secondary" disabled={busyId === item.id} onClick={() => runNow(item.id)}>Run now</button>
-              <button className="secondary" disabled={!item.lastTaskId} onClick={() => openLastTask(item.lastTaskId)}>Open last</button>
-              <button className="danger" disabled={busyId === item.id} onClick={() => remove(item.id)}>Delete</button>
+              <button className="secondary" disabled={busyId === item.id} onClick={() => void toggleSchedule(item)}>{item.enabled ? 'Pause' : 'Enable'}</button>
+              <button className="secondary" disabled={busyId === item.id} onClick={() => void runNow(item.id)}>Run now</button>
+              <button className="secondary" disabled={!item.lastTaskId} onClick={() => void openLastTask(item.lastTaskId)}>Open last</button>
+              <button className="danger" disabled={busyId === item.id} onClick={() => void remove(item.id)}>Delete</button>
             </div>
           </div>
         ))}
@@ -430,47 +441,14 @@ function TaskView({ goal, setGoal, task, start, isStarting, detectedSkills, onRe
   attachments: TaskAttachment[];
   isAttaching: boolean;
   attachError: string | null;
-  onAttach: (files: FileList | null) => void;
+  onAttach: (files: FileList | File[] | null) => void;
   onRemoveAttachment: (id: string) => void;
 }) {
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [previousTurns, setPreviousTurns] = useState<AgentTask[]>([]);
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
   const [traceOpen, setTraceOpen] = useState(true);
   const [planOpen, setPlanOpen] = useState(true);
-  const [isRefining, setIsRefining] = useState(false);
-  const [refineError, setRefineError] = useState<string | null>(null);
-  const [promptPreview, setPromptPreview] = useState<{ original: string; result: PromptRefinementResult } | null>(null);
-  const [previousDraft, setPreviousDraft] = useState<{ original: string; refined: string } | null>(null);
-  const latestGoal = useRef(goal);
-  const refinementId = useRef(0);
-  useEffect(() => { latestGoal.current = goal; }, [goal]);
-  useEffect(() => () => { refinementId.current += 1; }, []);
 
-  async function improvePrompt() {
-    if (isRefining || !goal.trim() || running) return;
-    const original = goal;
-    const id = ++refinementId.current;
-    setIsRefining(true);
-    setRefineError(null);
-    setPromptPreview(null);
-    try {
-      const result = await sendToSW<PromptRefinementResult>({ kind: 'prompt:refine', draft: original });
-      if (id !== refinementId.current) return;
-      if (!result || typeof result.prompt !== 'string' || !Array.isArray(result.changes) || !Array.isArray(result.questions)) {
-        throw new Error('Reload the extension to use the updated prompt assistant. Your original text was kept.');
-      }
-      if (latestGoal.current !== original) {
-        setRefineError('The text changed while improving it. Your edits were kept.');
-        return;
-      }
-      setPromptPreview({ original, result });
-    } catch (error) {
-      if (id === refinementId.current) setRefineError(error instanceof Error ? error.message : String(error));
-    } finally {
-      if (id === refinementId.current) setIsRefining(false);
-    }
-  }
   const running = isStarting || task?.status === 'running' || task?.status === 'planning';
   const paused = task?.status === 'paused';
   const awaitingConfirm = task?.status === 'awaiting_confirm';
@@ -487,12 +465,6 @@ function TaskView({ goal, setGoal, task, start, isStarting, detectedSkills, onRe
     return () => { cancelled = true; };
   }, [task?.parentTaskId]);
 
-  const { isListening, toggleListening, error: voiceError } = useVoiceInput({
-    onTranscript: (spokenText) => {
-      setGoal(goal ? `${goal} ${spokenText}` : spokenText);
-    },
-  });
-
 
   useEffect(() => {
     if (!taskStatus) {
@@ -508,64 +480,45 @@ function TaskView({ goal, setGoal, task, start, isStarting, detectedSkills, onRe
     <section className="view active task-view">
       <div className="task-scroll">
         {previousTurns.map((turn) => (
-          <div key={turn.id}>
-            <div className="item-meta" style={{ whiteSpace: 'pre-wrap', margin: '12px 0' }}>{turn.goal}</div>
+          <div key={turn.id} className="conversation-turn">
+            <UserGoalCard goal={turn.goal} attachments={turn.attachments} />
             <AnswerPanel answer={getTaskAnswer(turn)} task={turn} isConfirmationCheckpoint={isConfirmationCheckpoint} onExport={() => downloadPdf(turn)} />
           </div>
         ))}
-        {task && <div className="item-meta" style={{ whiteSpace: 'pre-wrap', margin: '12px 0' }}>{task.goal}</div>}
 
-        {!task?.steps.length ? (
+        {!task ? (
           <div className="empty-state">
             <div className="empty-intro">Describe a goal in plain language and the agent will drive the active tab to reach it. Try one of these to start:</div>
             <div className="prompt-cloud">
               <div className="prompt-chip-wrap">
-                <button className="prompt-chip" onClick={() => setGoal('Open the current page and briefly summarize the key points')}>Summarize the current page</button>
-                <button className="prompt-chip" onClick={() => setGoal('Scroll through the page and take a screenshot of what you see')}>Scroll and screenshot the page</button>
-                <button className="prompt-chip" onClick={() => setGoal('Compare information across the currently open tabs')}>Compare info across tabs</button>
+                <button className="prompt-chip" onClick={() => setGoal('Open the current page and briefly summarize the key points')}>
+                  <Icon name="file-text" />
+                  <span className="prompt-chip-text">Summarize the current page</span>
+                  <Icon name="arrow-up-right" />
+                </button>
+                <button className="prompt-chip" onClick={() => setGoal('Scroll through the page and take a screenshot of what you see')}>
+                  <Icon name="camera" />
+                  <span className="prompt-chip-text">Scroll and screenshot the page</span>
+                  <Icon name="arrow-up-right" />
+                </button>
+                <button className="prompt-chip" onClick={() => setGoal('Compare information across the currently open tabs')}>
+                  <Icon name="layers" />
+                  <span className="prompt-chip-text">Compare info across tabs</span>
+                  <Icon name="arrow-up-right" />
+                </button>
               </div>
             </div>
           </div>
         ) : (
-          <>
-            {task?.pauseReason?.kind === 'bot_challenge' && (
-              <div className="challenge-handoff">
-                <div className="challenge-handoff-header">
-                  <span className="challenge-handoff-badge">Action required</span>
-                  <span className="challenge-handoff-title">
-                    {CAPTCHA_TITLES[task.pauseReason.challengeType ?? 'unknown']}
-                  </span>
-                </div>
-                <p className="challenge-handoff-note">{task.pauseReason.note}</p>
-                <div className="challenge-handoff-tab-info">
-                  <span className="challenge-handoff-tab-title">{task.pauseReason.title || 'Challenge page'}</span>
-                  <span className="challenge-handoff-url">{task.pauseReason.url}</span>
-                </div>
-                <div className="challenge-handoff-actions">
-                  {typeof task.pauseReason.tabId === 'number' && (
-                    <button
-                      type="button"
-                      className="secondary challenge-tab-btn"
-                      onClick={() => chrome.tabs.update(task.pauseReason!.tabId!, { active: true })}
-                    >
-                      Show challenge tab
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="primary challenge-resume-btn"
-                    onClick={() => sendToSW({ kind: 'task:resume', id: task.id })}
-                  >
-                    I have solved it — Resume task
-                  </button>
-                </div>
-              </div>
-            )}
+          <div className="conversation-turn current-turn">
+            <UserGoalCard goal={task.goal} attachments={task.attachments} />
+
             <AnswerPanel answer={finalAnswer} task={task} isConfirmationCheckpoint={isConfirmationCheckpoint} onResumeCheckpoint={onResumeCheckpoint} onExport={() => downloadPdf(task)} />
             <PlanPanel task={task} open={planOpen} onToggle={setPlanOpen} />
 
             {detectedSkills.length > 0 && (
               <div className="detected-skills">
+                <span className="detected-skills-label">Skills</span>
                 {detectedSkills.map((ds) => {
                   const skill = getSkill(ds.id);
                   const meta = SKILL_META[ds.id];
@@ -577,16 +530,19 @@ function TaskView({ goal, setGoal, task, start, isStarting, detectedSkills, onRe
                 })}
               </div>
             )}
-            <details className="trace-collapse" open={traceOpen} onToggle={(e) => setTraceOpen(e.currentTarget.open)}>
-              <summary>
-                <span className="trace-title">Reasoning chain</span>
-                <span className="trace-meta">{task.steps.length} steps</span>
-              </summary>
-              <div className="steps-container">
-                {task.steps.map((s) => <StepRow key={s.id} step={s} profile={task.profile} expanded={s.id === selectedStepId} onToggle={() => setSelectedStepId((id) => (id === s.id ? null : s.id))} />)}
-              </div>
-            </details>
-          </>
+
+            {task.steps.length > 0 && (
+              <details className="trace-collapse" open={traceOpen} onToggle={(e) => setTraceOpen(e.currentTarget.open)}>
+                <summary>
+                  <span className="trace-title">Reasoning chain</span>
+                  <span className="trace-meta">{task.steps.length} {task.steps.length === 1 ? 'step' : 'steps'}</span>
+                </summary>
+                <div className="steps-container">
+                  {task.steps.map((s) => <StepRow key={s.id} step={s} profile={task.profile} expanded={s.id === selectedStepId} onToggle={() => setSelectedStepId((id) => (id === s.id ? null : s.id))} />)}
+                </div>
+              </details>
+            )}
+          </div>
         )}
       </div>
 
@@ -595,145 +551,37 @@ function TaskView({ goal, setGoal, task, start, isStarting, detectedSkills, onRe
       )}
 
       {task?.pauseReason?.kind === 'bot_challenge' && (
-        <div className="challenge-sticky-banner">
-          <div className="challenge-sticky-text">
-            <strong>{CAPTCHA_TITLES[task.pauseReason.challengeType ?? 'unknown']}:</strong>{' '}
-            Complete it in the tab; the task will resume automatically.
-          </div>
-          <button
-            type="button"
-            className="primary challenge-sticky-btn"
-            onClick={() => sendToSW({ kind: 'task:resume', id: task.id })}
-          >
-            Resume task
-          </button>
-        </div>
+        <ChallengeBanner
+          pauseReason={task.pauseReason}
+          onShowTab={(tabId) => {
+            if (typeof chrome !== 'undefined' && chrome.tabs?.update) {
+              void chrome.tabs.update(tabId, { active: true });
+            }
+          }}
+          onResume={() => void sendToSW({ kind: 'task:resume', id: task.id })}
+        />
       )}
 
-      <div className="input-area">
-        {isRefining && <div role="status">Improving task…</div>}
-        {refineError && <div className="banner err" role="alert">{refineError}</div>}
-        {promptPreview && <PromptRefinementPreview
-          original={promptPreview.original}
-          result={promptPreview.result}
-          disabled={running || isRefining || goal !== promptPreview.original}
-          onApply={(refined) => {
-            if (running || isRefining || goal !== promptPreview.original) return;
-            setPreviousDraft({ original: promptPreview.original, refined });
-            setGoal(refined);
-            setPromptPreview(null);
-          }}
-          onDiscard={() => setPromptPreview(null)}
-        />}
-        {previousDraft && goal === previousDraft.refined && !isRefining && (
-          <div className="prompt-review" role="status">
-            Review the improved task before starting.
-            <button type="button" className="text-btn" disabled={running} onClick={() => { setGoal(previousDraft.original); setPreviousDraft(null); }}>Undo</button>
-          </div>
-        )}
-        {voiceError && (
-          <div style={{ color: 'var(--error, #ef4444)', fontSize: '11px', paddingBottom: '4px' }}>
-            {voiceError}
-          </div>
-        )}
-        {attachError && (
-          <div style={{ color: 'var(--error, #ef4444)', fontSize: '11px', paddingBottom: '4px' }}>
-            {attachError}
-          </div>
-        )}
-        {attachments.length > 0 && (
-          <div className="attachment-chips">
-            {attachments.map((item) => (
-              <span key={item.id} className="attachment-chip" title={`${item.name} (${item.id})`}>
-                <Icon name="paperclip" />
-                <span className="attachment-chip-name">{item.name}</span>
-                <button
-                  type="button"
-                  className="attachment-chip-remove"
-                  aria-label={`Remove ${item.name}`}
-                  onClick={() => onRemoveAttachment(item.id)}
-                  disabled={running}
-                >
-                  <Icon name="x" />
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
-        <div className="input-row">
-          <div className="input-main">
-            <textarea
-              className="goal-input"
-              placeholder="Tell your browser what to do"
-              value={goal}
-              onChange={(e) => setGoal(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!isRefining) void start(); }
-              }}
-              disabled={running}
-            />
-            <div className="composer-actions">
-              <span className="composer-spacer" />
-              <button className="text-btn" onClick={() => task && sendToSW({ kind: paused ? 'task:resume' : 'task:pause', id: task.id })} disabled={!running && !paused}>
-                {paused ? 'Resume' : 'Pause'}
-              </button>
-            </div>
-          </div>
-          <div className="composer-btns">
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              hidden
-              onChange={(e) => { onAttach(e.target.files); e.target.value = ''; }}
-            />
-            <button
-              type="button"
-              className="voice-btn attach-btn"
-              title="Attach a file for the agent to upload"
-              aria-label="Attach file"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={running || isAttaching}
-            >
-              <Icon name="paperclip" />
-            </button>
-            <button
-              type="button"
-              className="voice-btn"
-              title="Improve task using the selected model; review before starting"
-              aria-label="Improve task prompt"
-              aria-busy={isRefining}
-              onClick={() => void improvePrompt()}
-              disabled={running || isRefining || !goal.trim()}
-            >
-              <Icon name="sparkles" />
-            </button>
-            <button
-              type="button"
-              className={`voice-btn ${isListening ? 'recording' : ''}`}
-              title={isListening ? 'Listening... click to stop' : 'Voice input (dictate task)'}
-              aria-label="Voice input"
-              onClick={toggleListening}
-              disabled={running}
-            >
-              <Icon name="mic" />
-            </button>
-            <button
-              className={`send-btn ${running || paused ? 'stop' : ''}`}
-              title={running || paused ? 'Stop' : 'Start'}
-              aria-label={running || paused ? 'Stop' : 'Start'}
-              onClick={() => running || paused ? task && sendToSW({ kind: 'task:stop', id: task.id }) : start()}
-              disabled={isStarting || isRefining || (!task && !goal.trim())}
-            >
-              <Icon name={running || paused ? 'stop' : 'send'} />
-            </button>
-          </div>
-        </div>
-        <div className="composer-disclaimer">WebOperator can make mistakes. Please double-check responses.</div>
-
-      </div>
-
-
+      <Composer
+        goal={goal}
+        setGoal={setGoal}
+        task={task}
+        running={running}
+        paused={paused}
+        isStarting={isStarting}
+        attachments={attachments}
+        isAttaching={isAttaching}
+        attachError={attachError}
+        onAttach={onAttach}
+        onRemoveAttachment={onRemoveAttachment}
+        onStart={(text) => void start(text)}
+        onPauseToggle={() => {
+          if (task) void sendToSW({ kind: paused ? 'task:resume' : 'task:pause', id: task.id });
+        }}
+        onStop={() => {
+          if (task) void sendToSW({ kind: 'task:stop', id: task.id });
+        }}
+      />
     </section>
   );
 }
@@ -775,13 +623,26 @@ function groupTasksByDay(tasks: AgentTask[]): TaskDayGroup[] {
 }
 
 
-function HistoryView({ onReplay, onOpen, onResumeCheckpoint }: { onReplay: (goal: string) => void; onOpen: (t: AgentTask) => void; onResumeCheckpoint?: (id: string) => void }) {
-
+function HistoryView({
+  onReplay,
+  onOpen,
+  onResumeCheckpoint,
+  onDeleted,
+}: {
+  onReplay: (goal: string) => void;
+  onOpen: (t: AgentTask) => void;
+  onResumeCheckpoint?: (id: string) => void;
+  onDeleted?: (id?: string) => void;
+}) {
   const [tasks, setTasks] = useState<AgentTask[]>([]);
   const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState('');
 
   useEffect(() => {
-    sendToSW<AgentTask[]>({ kind: 'task:list' }).then((list) => { setTasks(list); setLoading(false); });
+    sendToSW<AgentTask[]>({ kind: 'task:list' }).then((list) => {
+      setTasks(list);
+      setLoading(false);
+    });
   }, []);
 
   async function openTask(id: string) {
@@ -794,55 +655,83 @@ function HistoryView({ onReplay, onOpen, onResumeCheckpoint }: { onReplay: (goal
     if (full) await downloadPdf(full);
   }
 
+  async function removeTask(id: string) {
+    const next = await sendToSW<AgentTask[]>({ kind: 'task:delete', id });
+    setTasks(next);
+    onDeleted?.(id);
+  }
+
+  async function clearAllTasks() {
+    await sendToSW<AgentTask[]>({ kind: 'task:clear' });
+    setTasks([]);
+    onDeleted?.();
+  }
+
   if (loading) return <section className="view active page-view"><div className="page-empty">Loading...</div></section>;
   if (tasks.length === 0) return <section className="view active page-view"><div className="page-empty">History is empty</div></section>;
 
-  const dayGroups = groupTasksByDay(tasks);
+  const normalizedQuery = query.trim().toLowerCase();
+  const filteredTasks = normalizedQuery
+    ? tasks.filter((t) => t.goal.toLowerCase().includes(normalizedQuery) || (t.modelUsed ?? '').toLowerCase().includes(normalizedQuery))
+    : tasks;
+  const dayGroups = groupTasksByDay(filteredTasks);
 
   return (
     <section className="view active page-view history-view">
       <div className="page-note">Review completed task traces, inspect execution logs, or replay previous goals.</div>
 
-      <div className="history-accordion">
-        {dayGroups.map((group) => (
-          <details key={group.key} className="history-day-group" open={group.isToday || dayGroups.length === 1}>
-            <summary className="history-day-summary">
-              <span className="history-day-label">{group.label}</span>
-              <span className="history-day-count">{group.tasks.length} {group.tasks.length === 1 ? 'task' : 'tasks'}</span>
-            </summary>
-            <div className="ui-list history-list">
-              {group.tasks.map((t) => (
+      <div className="history-toolbar">
+        <input
+          type="search"
+          className="history-search"
+          value={query}
+          placeholder="Filter history…"
+          aria-label="Filter history"
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <button type="button" className="text-btn danger-link" onClick={() => void clearAllTasks()}>
+          Clear all
+        </button>
+      </div>
 
-                <div key={t.id} className="ui-list-item history-item">
-                  <div className="item-title history-goal">{t.goal}</div>
+      {filteredTasks.length === 0 ? (
+        <div className="page-empty">No tasks matching &ldquo;{query}&rdquo;.</div>
+      ) : (
+        <div className="history-accordion">
+          {dayGroups.map((group) => (
+            <details key={group.key} className="history-day-group" open={Boolean(normalizedQuery) || group.isToday || dayGroups.length === 1}>
+              <summary className="history-day-summary">
+                <span className="history-day-label">{group.label}</span>
+                <span className="history-day-count">{group.tasks.length} {group.tasks.length === 1 ? 'task' : 'tasks'}</span>
+              </summary>
+              <div className="ui-list history-list">
+                {group.tasks.map((t) => (
+                  <div key={t.id} className="ui-list-item history-item">
+                    <div className="item-title history-goal">{t.goal}</div>
 
-                  <div className="action-row controls">
-                    <button className="secondary" onClick={() => openTask(t.id)}>Open</button>
-                    {(t.status === 'failed' || t.status === 'stopped') && onResumeCheckpoint && (
-                      <button className="secondary" onClick={() => onResumeCheckpoint(t.id)}>Resume</button>
-                    )}
-                    <button className="secondary" onClick={() => onReplay(t.goal)}>Repeat</button>
-
-                    <button className="secondary" onClick={() => exportTask(t.id)}>Export</button>
-                    <div className="history-meta">
-                      <span className="item-meta step-detail">{new Date(t.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                      <span className={`status-pill status-${t.status}`} title={t.status}>
-                        {t.status === 'done' ? '✓' : t.status === 'failed' ? '✕' : t.status === 'stopped' ? '⏹ stopped' : t.status}
-                      </span>
-
+                    <div className="action-row controls">
+                      <button className="secondary" onClick={() => void openTask(t.id)}>Open</button>
+                      {(t.status === 'failed' || t.status === 'stopped') && onResumeCheckpoint && (
+                        <button className="secondary" onClick={() => onResumeCheckpoint(t.id)}>Resume</button>
+                      )}
+                      <button className="secondary" onClick={() => onReplay(t.goal)}>Repeat</button>
+                      <button className="secondary" onClick={() => void exportTask(t.id)}>Export</button>
+                      <button className="danger" onClick={() => void removeTask(t.id)}>Delete</button>
+                      <div className="history-meta">
+                        <span className="item-meta step-detail">{new Date(t.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                        <span className={`status-pill status-${t.status}`} title={t.status}>
+                          {t.status === 'done' ? '✓' : t.status === 'failed' ? '✕' : t.status === 'stopped' ? '⏹ stopped' : t.status}
+                        </span>
+                      </div>
                     </div>
                   </div>
-
-                </div>
-
-
-              ))}
-            </div>
-          </details>
-        ))}
-      </div>
+                ))}
+              </div>
+            </details>
+          ))}
+        </div>
+      )}
     </section>
-
   );
 }
 
@@ -1012,9 +901,9 @@ function SkillsView({ settings, updateSetting }: {
             onChange={(e) => setPrompt(e.target.value)}
           />
 
-          <div className="action-row controls" style={{ justifyContent: 'flex-end', marginTop: '6px' }}>
-            <button type="button" className="secondary" onClick={() => setIsCreating(false)}>Cancel</button>
-            <button type="submit" className="primary">Save Skill</button>
+          <div className="form-submit-row">
+            <button type="button" className="action-btn ghost" onClick={() => setIsCreating(false)}>Cancel</button>
+            <button type="submit" className="action-btn primary">Save skill</button>
           </div>
         </form>
       )}
@@ -1033,7 +922,7 @@ function SkillsView({ settings, updateSetting }: {
                   </div>
                   <button
                     type="button"
-                    style={{ background: 'transparent', border: 'none', color: 'var(--error, #ef4444)', fontSize: '11px', cursor: 'pointer' }}
+                    className="text-btn danger-link"
                     onClick={(e) => { e.stopPropagation(); void handleDeleteCustomSkill(skill.id); }}
                     title="Delete custom skill"
                   >
@@ -1061,6 +950,7 @@ function SkillsView({ settings, updateSetting }: {
 
 function VaultView() {
   const [entries, setEntries] = useState<CredentialSummary[]>([]);
+  const [isCreating, setIsCreating] = useState(false);
   const [origin, setOrigin] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -1069,11 +959,13 @@ function VaultView() {
 
   useEffect(() => {
     sendToSW<CredentialSummary[]>({ kind: 'credential:list' }).then(setEntries).catch((err) => setMessage(String(err)));
-    chrome.tabs.query({ active: true, currentWindow: true }).then((tabs) => {
-      const url = tabs[0]?.url;
-      if (!url || !/^https?:/.test(url)) return;
-      setOrigin(new URL(url).origin);
-    }).catch(() => {});
+    if (typeof chrome !== 'undefined' && chrome.tabs?.query) {
+      chrome.tabs.query({ active: true, currentWindow: true }).then((tabs) => {
+        const url = tabs[0]?.url;
+        if (!url || !/^https?:/.test(url)) return;
+        setOrigin(new URL(url).origin);
+      }).catch(() => {});
+    }
   }, []);
 
   async function save() {
@@ -1088,6 +980,8 @@ function VaultView() {
       });
       setEntries(next);
       setPassword('');
+      setLabel('');
+      setIsCreating(false);
       setMessage('Saved securely to Vault.');
     } catch (err) {
       setMessage(err instanceof Error ? err.message : String(err));
@@ -1108,23 +1002,54 @@ function VaultView() {
   return (
     <section className="view active page-view settings-view">
       <div className="page-note">Secure local credential storage. Passwords are saved safely in your encrypted extension environment for automated logins.</div>
-      <div className="ui-form settings">
-        <input value={origin} placeholder="Site origin (e.g. https://example.com)" onChange={(e) => setOrigin(e.target.value)} />
-        <input value={username} placeholder="Username / email" autoComplete="username" onChange={(e) => setUsername(e.target.value)} />
-        <input type="password" value={password} placeholder="Password" autoComplete="current-password" onChange={(e) => setPassword(e.target.value)} />
-        <input value={label} placeholder="Label (optional)" onChange={(e) => setLabel(e.target.value)} />
-        <div className="action-row controls">
-          <button className="secondary" onClick={save}>Save credential</button>
-          <button className="secondary" onClick={clear} disabled={entries.length === 0}>Clear vault</button>
-        </div>
-        {message && <div className="settings-note">{message}</div>}
+
+      <div className="section-header-row">
+        <button
+          type="button"
+          className={isCreating ? 'section-toggle top open' : 'section-toggle top'}
+          aria-expanded={isCreating}
+          onClick={() => { setIsCreating((prev) => !prev); setMessage(null); }}
+        >
+          <span className="section-title">Add credential</span>
+          <span className="section-toggle-count">{entries.length}</span>
+        </button>
+        {entries.length > 0 && (
+          <button type="button" className="text-btn danger-link" onClick={() => void clear()}>
+            Clear vault
+          </button>
+        )}
       </div>
 
+      {isCreating && (
+        <div className="ui-form settings">
+          <label>
+            Site origin
+            <input value={origin} placeholder="https://example.com" onChange={(e) => setOrigin(e.target.value)} />
+          </label>
+          <label>
+            Username / email
+            <input value={username} placeholder="you@example.com" autoComplete="username" onChange={(e) => setUsername(e.target.value)} />
+          </label>
+          <label>
+            Password
+            <SecretInput value={password} placeholder="••••••••" autoComplete="current-password" onChange={setPassword} />
+          </label>
+          <label>
+            Label (optional)
+            <input value={label} placeholder="Work account" onChange={(e) => setLabel(e.target.value)} />
+          </label>
+          <div className="form-submit-row">
+            <button type="button" className="action-btn ghost" onClick={() => setIsCreating(false)}>Cancel</button>
+            <button type="button" className="action-btn primary" onClick={() => void save()}>Save credential</button>
+          </div>
+        </div>
+      )}
 
+      {message && <div className="settings-note">{message}</div>}
 
       <div className="ui-list history-list">
         {entries.length === 0 ? (
-          <div className="page-empty">No credentials saved in Vault.</div>
+          <div className="page-empty">No credentials saved in Vault. Click &ldquo;Add credential&rdquo; above to store one.</div>
         ) : entries.map((entry) => (
           <div key={entry.id} className="ui-list-item history-item">
             <div className="item-head step-head">
@@ -1135,336 +1060,10 @@ function VaultView() {
 
             <div className="item-meta step-detail">{entry.username} · stored securely</div>
             <div className="action-row controls">
-              <button className="secondary" onClick={() => remove(entry.id)}>Delete</button>
+              <button className="danger" onClick={() => void remove(entry.id)}>Delete</button>
             </div>
           </div>
         ))}
-      </div>
-    </section>
-  );
-}
-
-
-type SelectOption<T extends string | number> = { value: T; label: string };
-
-function SelectField<T extends string | number>({ value, options, onChange }: {
-  value: T;
-  options: SelectOption<T>[];
-  onChange: (value: T) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const current = options.find((option) => option.value === value);
-  return (
-    <details className="select-field" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary className="select-field-summary">{current ? current.label : String(value)}</summary>
-      <div className="select-field-options">
-        {options.map((option) => (
-          <button
-            key={String(option.value)}
-            type="button"
-            className={option.value === value ? 'select-field-option active' : 'select-field-option'}
-            onClick={() => { onChange(option.value); setOpen(false); }}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-    </details>
-  );
-}
-
-
-function SettingsPanel({ settings, updateSetting }: {
-  settings: Settings;
-  updateSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
-}) {
-  const [cacheMessage, setCacheMessage] = useState('');
-  return (
-    <section className="view active page-view settings-view">
-      <div className="page-note">Configure AI model providers, API credentials, vision modes, and browser execution policies.</div>
-      <div className="ui-form settings">
-
-      <SelectField
-        value={settings.provider}
-        onChange={(value) => updateSetting('provider', value as Settings['provider'])}
-        options={[
-          { value: 'anthropic', label: 'Provider: Anthropic (Claude)' },
-          { value: 'deepseek', label: 'Provider: DeepSeek' },
-          { value: 'gemini', label: 'Provider: Google Gemini' },
-          { value: 'mlx', label: 'Provider: MLX (Local)' },
-          { value: 'ollama', label: 'Provider: Ollama (Local)' },
-          { value: 'openai', label: 'Provider: OpenAI' },
-          { value: 'openai-compatible', label: 'Provider: OpenAI-compatible (custom URL)' },
-          { value: 'openrouter', label: 'Provider: OpenRouter' },
-          { value: 'siliconflow', label: 'Provider: SiliconFlow' },
-          { value: 'xai', label: 'Provider: xAI' },
-        ]}
-      />
-
-
-      {settings.provider === 'anthropic' && (
-        <>
-          <input type="password" value={settings.anthropicApiKey} onChange={(e) => updateSetting('anthropicApiKey', e.target.value)} placeholder="Anthropic API Key" />
-          <input value={settings.anthropicModel} onChange={(e) => updateSetting('anthropicModel', e.target.value)} placeholder="Claude Model (e.g. claude-3-7-sonnet-20250219)" />
-        </>
-      )}
-
-
-      {settings.provider === 'ollama' && (
-        <>
-          <input value={settings.ollamaUrl} onChange={(e) => updateSetting('ollamaUrl', e.target.value)} placeholder="Ollama URL (e.g. http://127.0.0.1:11434)" />
-          <input
-            value={settings.ollamaModel}
-            onChange={(e) => updateSetting('ollamaModel', e.target.value)}
-            placeholder="Ollama Model (e.g. qwen2.5-vl:7b)"
-          />
-          <input
-            type="number"
-            min={0}
-            step={1024}
-            value={settings.ollamaNumCtx || ''}
-            onChange={(e) => updateSetting('ollamaNumCtx', Number(e.target.value) || 0)}
-            placeholder="Context window, tokens (blank = 16384)"
-          />
-        </>
-      )}
-
-
-      {settings.provider === 'openai' && (
-        <>
-          <input type="password" value={settings.openaiApiKey} onChange={(e) => updateSetting('openaiApiKey', e.target.value)} placeholder="OpenAI API Key" />
-          <input value={settings.openaiModel} onChange={(e) => updateSetting('openaiModel', e.target.value)} placeholder="OpenAI Model (e.g. gpt-5-mini)" />
-        </>
-      )}
-
-      {settings.provider === 'openai-compatible' && (
-        <>
-          <label>
-            Base URL
-            <input
-              value={settings.openAiCompatibleBaseUrl}
-              onChange={(e) => updateSetting('openAiCompatibleBaseUrl', e.target.value)}
-              placeholder="e.g. http://127.0.0.1:8080/v1"
-            />
-          </label>
-          <label>
-            API Key (optional)
-            <input
-              type="password"
-              value={settings.openAiCompatibleApiKey}
-              onChange={(e) => updateSetting('openAiCompatibleApiKey', e.target.value)}
-              placeholder="leave empty for a local server"
-            />
-          </label>
-          <label>
-            Model
-            <input
-              value={settings.openAiCompatibleModel}
-              onChange={(e) => updateSetting('openAiCompatibleModel', e.target.value)}
-              placeholder="e.g. qwen2.5-vl-7b-instruct"
-            />
-          </label>
-          <div className="settings-note">
-            Any server speaking the OpenAI chat-completions dialect — LM Studio, vLLM, llama.cpp,
-            LiteLLM, Together, Groq, or a corporate gateway. Paste the host, the <code>/v1</code>{' '}
-            root, or the full endpoint. Model must support function calling, plus vision if you
-            leave screenshots on.
-          </div>
-        </>
-      )}
-
-      {settings.provider === 'gemini' && (
-        <>
-          <input type="password" value={settings.geminiApiKey} onChange={(e) => updateSetting('geminiApiKey', e.target.value)} placeholder="Gemini API Key" />
-          <input value={settings.geminiModel} onChange={(e) => updateSetting('geminiModel', e.target.value)} placeholder="Gemini Model (e.g. gemini-2.5-flash)" />
-        </>
-      )}
-
-      {settings.provider === 'gemini' && (
-        <>
-          <label>
-            Gemini API Key
-            <input type="password" value={settings.geminiApiKey} onChange={(e) => updateSetting('geminiApiKey', e.target.value)} placeholder="AI..." />
-          </label>
-          <label>
-            Gemini Model
-            <input value={settings.geminiModel} onChange={(e) => updateSetting('geminiModel', e.target.value)} placeholder="e.g. gemini-2.5-flash" />
-          </label>
-          <div className="settings-note">
-            Get a key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com/apikey</a>. Uses Gemini's OpenAI-compatible chat completions endpoint.
-          </div>
-        </>
-      )}
-
-      {settings.provider === 'xai' && (
-        <>
-          <input type="password" value={settings.xaiApiKey} onChange={(e) => updateSetting('xaiApiKey', e.target.value)} placeholder="xAI API Key" />
-          <input value={settings.xaiModel} onChange={(e) => updateSetting('xaiModel', e.target.value)} placeholder="xAI Model (e.g. grok-4-1-fast-non-reasoning)" />
-        </>
-      )}
-
-      {settings.provider === 'openrouter' && (
-        <>
-          <input type="password" value={settings.openRouterApiKey} onChange={(e) => updateSetting('openRouterApiKey', e.target.value)} placeholder="OpenRouter API Key" />
-          <input value={settings.openRouterModel} onChange={(e) => updateSetting('openRouterModel', e.target.value)} placeholder="OpenRouter Model (e.g. google/gemma-4-31b-it)" />
-        </>
-      )}
-
-      {settings.provider === 'deepseek' && (
-        <>
-          <input type="password" value={settings.deepseekApiKey} onChange={(e) => updateSetting('deepseekApiKey', e.target.value)} placeholder="DeepSeek API Key" />
-          <input value={settings.deepseekModel} onChange={(e) => updateSetting('deepseekModel', e.target.value)} placeholder="DeepSeek Model (e.g. deepseek-v4-flash)" />
-        </>
-      )}
-
-      {settings.provider === 'siliconflow' && (
-        <>
-          <label>
-            SiliconFlow API Key
-            <input type="password" value={settings.siliconFlowApiKey} onChange={(e) => updateSetting('siliconFlowApiKey', e.target.value)} placeholder="sk-..." />
-          </label>
-          <label>
-            SiliconFlow Model
-            <input value={settings.siliconFlowModel} onChange={(e) => updateSetting('siliconFlowModel', e.target.value)} placeholder="e.g. Qwen/Qwen2.5-VL-72B-Instruct" />
-          </label>
-          <div className="settings-note">
-            Get a key at <a href="https://cloud.siliconflow.com/account/ak" target="_blank" rel="noreferrer">cloud.siliconflow.com</a>. Model must support vision + function calling.
-          </div>
-        </>
-      )}
-
-      {settings.provider === 'mlx' && (
-        <>
-          <input type="password" value={settings.mlxApiKey} onChange={(e) => updateSetting('mlxApiKey', e.target.value)} placeholder="MLX API Key (optional)" />
-          <input value={settings.mlxModel} onChange={(e) => updateSetting('mlxModel', e.target.value)} placeholder="MLX Model (e.g. mlx-community/Qwen2.5-VL-7B-Instruct-4bit)" />
-        </>
-      )}
-
-      <details className="settings-advanced">
-        <summary>Advanced Settings</summary>
-        <div className="settings-advanced-body">
-          <SelectField
-            value={settings.screenshotPolicy}
-            onChange={(value) => updateSetting('screenshotPolicy', value as Settings['screenshotPolicy'])}
-            options={[
-              { value: 'auto', label: 'Vision: Auto' },
-              { value: 'always', label: 'Vision: Always' },
-              { value: 'never', label: 'Vision: Never' },
-            ]}
-          />
-          <input type="number" value={settings.actionTimeoutMs} onChange={(e) => updateSetting('actionTimeoutMs', Number(e.target.value))} placeholder="Timeout, ms" />
-          <SelectField
-            value={settings.thinkingPolicy}
-            onChange={(value) => updateSetting('thinkingPolicy', value as Settings['thinkingPolicy'])}
-            options={[
-              { value: 'auto', label: 'Thinking: Auto' },
-              { value: 'always', label: 'Thinking: Always' },
-              { value: 'never', label: 'Thinking: Never' },
-            ]}
-          />
-
-          <SelectField
-            value={settings.contextCompressor}
-            onChange={(value) => updateSetting('contextCompressor', value as Settings['contextCompressor'])}
-            options={[
-              { value: 'off', label: 'Context compressor: Off (deterministic)' },
-              { value: 'same', label: 'Context compressor: Same model' },
-              { value: 'cloud', label: 'Context compressor: Cloud (DeepSeek/Gemini)' },
-            ]}
-          />
-          <SelectField
-            value={settings.visualTokenBudget}
-            onChange={(value) => updateSetting('visualTokenBudget', value as Settings['visualTokenBudget'])}
-            options={[70, 140, 280, 560, 1120].map((n) => ({ value: n, label: `Vision: ${n} tokens` }))}
-          />
-          <SelectField
-            value={settings.visualTokenBudgetVerify}
-            onChange={(value) => updateSetting('visualTokenBudgetVerify', value as Settings['visualTokenBudgetVerify'])}
-            options={[70, 140, 280, 560, 1120].map((n) => ({ value: n, label: `Verify: ${n} tokens` }))}
-          />
-          <input
-            value={settings.whitelist.join(', ')}
-            placeholder="Domain whitelist (e.g. example.com, *.mysite.org)"
-            onChange={(e) => updateSetting('whitelist', splitList(e.target.value))}
-          />
-          <input
-            value={settings.blacklist.join(', ')}
-            placeholder="Domain blacklist (e.g. bank.com, *.paypal.com)"
-            onChange={(e) => updateSetting('blacklist', splitList(e.target.value))}
-          />
-          <div className="settings-toggle-row">
-            <span>Action cache</span>
-            <input
-              type="checkbox"
-              checked={settings.useActionCache}
-              onChange={(e) => updateSetting('useActionCache', e.target.checked)}
-            />
-          </div>
-          <div className="settings-toggle-row">
-            <span>Reload page before task</span>
-            <input
-              type="checkbox"
-              checked={settings.resetPageOnStart}
-              onChange={(e) => updateSetting('resetPageOnStart', e.target.checked)}
-            />
-          </div>
-          <div className="settings-toggle-row">
-            <span>Follow active tab</span>
-            <input
-              type="checkbox"
-              checked={settings.followActiveTab}
-              onChange={(e) => updateSetting('followActiveTab', e.target.checked)}
-            />
-          </div>
-          <input
-            type="number"
-            min={1}
-            max={365}
-            value={settings.cacheTtlDays}
-            placeholder="Cache TTL, days"
-            onChange={(e) => updateSetting('cacheTtlDays', Number(e.target.value))}
-          />
-          <div className="action-row controls" style={{ marginTop: '4px' }}>
-            <button className="secondary" onClick={async () => {
-              const res = await sendToSW<{ ok: boolean; removed: number }>({ kind: 'cache:clear' });
-              setCacheMessage(`Removed entries: ${res.removed}`);
-            }}>Clear action cache</button>
-          </div>
-          {cacheMessage && <div className="settings-note">{cacheMessage}</div>}
-        </div>
-      </details>
-
-      <details className="settings-advanced">
-        <summary>Agent Connection (MCP)</summary>
-        <div className="settings-advanced-body">
-          <div className="settings-note">
-            <p style={{ marginTop: 0 }}>
-              An external agent — Hermes, OpenClaw, or any MCP client — can use this browser as its tool.
-              The local bridge exposes ten MCP tools over stdio: <code>browser_snapshot</code>, <code>browser_navigate</code>,{' '}
-              <code>browser_click</code>, <code>browser_type</code>, <code>browser_press</code>, <code>browser_scroll</code>,{' '}
-              <code>browser_screenshot</code>, <code>browser_extract</code>, <code>browser_solve_captcha</code>, and{' '}
-              <code>weboperator_execute_goal</code>.
-            </p>
-            <p>Setup (macOS or Linux), from the repository root:</p>
-            <pre>{'cd weboperator-bridge\n./install.sh\nnode mcp-server.js'}</pre>
-            <p>
-              <code>install.sh</code> registers the Native Messaging host that connects those calls to the active Chrome or
-              Brave tab. Ready-made configs for Hermes and OpenClaw ship in <code>weboperator-bridge/</code>.
-            </p>
-            <p>
-              Defaults: HTTP <code>127.0.0.1:8765</code>, socket <code>/tmp/weboperator-bridge.sock</code>, log{' '}
-              <code>/tmp/weboperator-bridge.log</code>. Set <code>WEBOPERATOR_API_TOKEN</code> and{' '}
-              <code>WEBOPERATOR_ALLOW_UNAUTHENTICATED_BRIDGE=0</code> to reject unauthenticated bridge calls —
-              unauthenticated is the default.
-            </p>
-            <p style={{ marginBottom: 0 }}>
-              Full tool schemas and the message format:{' '}
-              <a href="https://github.com/KazKozDev/WebOperator/blob/main/docs/agent-protocol.md" target="_blank" rel="noreferrer">agent-protocol.md</a>.
-            </p>
-          </div>
-        </div>
-      </details>
-
       </div>
     </section>
   );
@@ -1529,121 +1128,24 @@ function formatAnswer(value: unknown): string {
   return JSON.stringify(value, null, 2);
 }
 
-function currentModelLabel(settings: Settings): string {
-  if (settings.provider === 'anthropic') return settings.anthropicModel || 'Claude 3.7 Sonnet';
-  if (settings.provider === 'openai') return settings.openaiModel;
-  if (settings.provider === 'gemini') return settings.geminiModel;
-  if (settings.provider === 'xai') return settings.xaiModel;
-  if (settings.provider === 'openrouter') return settings.openRouterModel;
-  if (settings.provider === 'siliconflow') return settings.siliconFlowModel;
-  if (settings.provider === 'mlx') return settings.mlxModel;
-  if (settings.provider === 'deepseek') return settings.deepseekModel;
-  if (settings.provider === 'openai-compatible') return settings.openAiCompatibleModel;
-  return ollamaModelName(settings);
-}
 
-function ollamaModelName(settings: Settings): string {
-  return resolveOllamaModel(settings.ollamaModel, PROFILE_TO_MODEL[settings.profile]);
-}
-
-function compactModelLabel(value: string): string {
-  const cleaned = value
-    .replace(/^google\//, '')
-    .replace(/^gemini /i, 'Gemini ')
-    .replace(/^mlx-community\//, '')
-    .replace(/-/g, ' ')
-    .replace(/\bnon reasoning\b/i, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (/^claude/i.test(cleaned)) return 'Claude 3.7';
-  if (/^gpt 5 mini$/i.test(cleaned)) return 'GPT-5 Mini';
-  if (/^grok 4 1 fast/i.test(cleaned)) return 'Grok 4.1 Fast';
-  if (/gemma 4 31b/i.test(cleaned)) return 'Gemma 4 31B';
-  if (/qwen2\.5 vl/i.test(cleaned)) return 'Qwen2.5 VL';
-  return cleaned.length > 22 ? `${cleaned.slice(0, 21)}…` : cleaned;
-}
-
-
-function StepRow({ step, profile, expanded, onToggle }: { step: AgentStep; profile: AgentTask['profile']; expanded: boolean; onToggle: () => void }) {
-  const name = step.toolCall?.name ?? (step.status === 'running' ? '…' : '—');
-  const args = step.toolCall ? Object.entries(step.toolCall.arguments).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(' ') : '';
-  const badges: string[] = [];
-  if (step.cached) badges.push('cache');
-  if (step.usedVision) badges.push(`vision:${step.visualTokens ?? ''}`);
-  if (step.thought) badges.push('think');
-  if (step.needReasoningNext) badges.push('→reason');
-  const lat = latencyTarget(step, profile);
-  const statusIcon = step.status === 'ok' ? 'check-circle' : step.status === 'fail' ? 'x-circle' : step.status === 'running' ? 'bolt' : 'info';
+function UserGoalCard({ goal, attachments }: { goal: string; attachments?: TaskAttachment[] }) {
   return (
-    <div className={expanded ? 'step-item expanded' : 'step-item'}>
-    <button
-      className={`step step-button ${step.status === 'fail' ? 'error' : step.status === 'running' ? 'thinking' : 'action'}`}
-      aria-expanded={expanded}
-      onClick={onToggle}
-    >
-      <div className="step-header">
-        <Icon name={statusIcon} />
-        <span className="step-index">#{step.index + 1}</span>
-        <span className="tool-name">{name}</span>
-        <span className={`step-status ${step.status}`}>{step.status}</span>
-      </div>
-      {badges.length > 0 && <div className="step-badges">{badges.join(' · ')}</div>}
-      {args && <div className="step-detail">{args}</div>}
-      {step.timings && (
-        <div className={`step-detail ${lat.exceeds ? 'is-slow' : 'is-fast'}`}>
-          {formatTimings(step.timings)} · budget {lat.label} {lat.budgetMs}ms
-        </div>
-      )}
-      {step.result?.error && <div className="step-detail" style={{ color: '#f66' }}>{step.result.error}</div>}
-      {step.result?.extracted !== undefined && (
-        <pre className="step-extracted">{formatExtracted(step.result.extracted)}</pre>
-      )}
-      {step.note && <div className="step-detail">{step.note}</div>}
-      {step.screenshotDataUrl && (
-        <img src={step.screenshotDataUrl} alt="viewport" style={{ maxWidth: '100%', marginTop: 4, borderRadius: 2 }} />
-      )}
-    </button>
-    {expanded && <StepDetails step={step} />}
-    </div>
-  );
-}
-
-function StepDetails({ step }: { step: AgentStep }) {
-  return (
-    <div className="step-details">
-      <DetailBlock title="Tool call" value={step.toolCall} />
-      <DetailBlock title="Result" value={step.result} />
-      <DetailBlock title="Prompt" value={step.prompt} />
-      <DetailBlock title="Thinking" value={step.thinking} />
-      <DetailBlock title="Snapshot before" value={step.snapshot} />
-      <DetailBlock title="Snapshot after" value={step.snapshotAfter} />
-      {step.screenshotDataUrl && (
-        <div className="detail-block">
-          <strong>Screenshot</strong>
-          <img src={step.screenshotDataUrl} alt="viewport" />
+    <div className="user-goal-card">
+      <div className="user-goal-label">Goal</div>
+      <div className="user-goal-text">{goal}</div>
+      {attachments && attachments.length > 0 && (
+        <div className="user-goal-files">
+          {attachments.map((file) => (
+            <span key={file.id} className="user-goal-file" title={file.name}>
+              <Icon name="paperclip" />
+              <span>{file.name}</span>
+            </span>
+          ))}
         </div>
       )}
     </div>
   );
-}
-
-function DetailBlock({ title, value }: { title: string; value: unknown }) {
-  if (value === undefined || value === null || value === '') return null;
-  return (
-    <div className="detail-block">
-      <strong>{title}</strong>
-      <pre>{typeof value === 'string' ? value : JSON.stringify(value, null, 2)}</pre>
-    </div>
-  );
-}
-
-function formatExtracted(value: unknown): string {
-  const text = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
-  return text.length > 2_000 ? `${text.slice(0, 2_000)}...` : text;
-}
-
-function splitList(v: string): string[] {
-  return v.split(',').map((s) => s.trim()).filter(Boolean);
 }
 
 function toDatetimeLocal(timestamp: number): string {

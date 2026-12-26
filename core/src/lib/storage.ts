@@ -171,6 +171,16 @@ export async function getTask(id: string): Promise<AgentTask | undefined> {
   return db.tasks.get(id);
 }
 
+export async function deleteTask(id: string): Promise<void> {
+  await db.steps.where('taskId').equals(id).delete();
+  await db.tasks.delete(id);
+}
+
+export async function clearTasks(): Promise<void> {
+  await db.steps.clear();
+  await db.tasks.clear();
+}
+
 export async function loadSteps(taskId: string): Promise<AgentStep[]> {
   const rows = await db.steps.where('taskId').equals(taskId).sortBy('index');
   return rows.map((row) => {

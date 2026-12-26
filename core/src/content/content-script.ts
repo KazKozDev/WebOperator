@@ -104,22 +104,31 @@ function showOverlay(refs: string[]): void {
       pointer-events: none;
       z-index: 2147483647;
     }
+    @keyframes weboperator-target-in {
+      from { opacity: 0; transform: scale(0.985); }
+      to { opacity: 1; transform: scale(1); }
+    }
     .overlay-box {
       position: absolute;
-      outline: 2px solid #ff4c4c;
-      background: rgba(255, 76, 76, 0.08);
+      border: 1.5px solid rgba(255, 206, 120, 0.92);
+      border-radius: 6px;
+      background: rgba(191, 160, 84, 0.08);
+      box-shadow: 0 0 0 3px rgba(191, 160, 84, 0.16), 0 4px 14px rgba(0, 0, 0, 0.22);
       box-sizing: border-box;
       pointer-events: none;
+      animation: weboperator-target-in 140ms ease-out;
     }
     .overlay-label {
       position: absolute;
-      top: -18px;
-      left: 0;
-      background: #ff4c4c;
-      color: #ffffff;
-      font: 12px/1 ui-monospace, monospace;
-      padding: 1px 4px;
-      border-radius: 2px;
+      top: -21px;
+      left: -1px;
+      background: #17140F;
+      color: #EAE4D9;
+      border: 1px solid rgba(191, 160, 84, 0.55);
+      font: 500 10.5px/1.2 ui-monospace, "SF Mono", Menlo, monospace;
+      padding: 2px 6px;
+      border-radius: 5px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
       white-space: nowrap;
       pointer-events: none;
     }
