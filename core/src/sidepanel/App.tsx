@@ -829,7 +829,7 @@ function SkillsView({ settings, updateSetting }: {
 
   return (
     <section className="view active page-view skills-view">
-      <div className="page-note">Reusable domain playbooks. Enabled skills guide the agent's actions when relevant sites or tasks are matched.</div>
+      <div className="page-note">Domain playbooks auto-activate when a task matches; toggle one on to pin it for every run.</div>
 
 
       <div className="ui-list skills-list skills-list--built-in">
