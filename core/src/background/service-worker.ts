@@ -1,6 +1,5 @@
 import { requestNative } from './native-host';
 import { observeFormAction } from './form-action';
-import { showCursor } from './cursor';
 import { observationRequest, waitForObservedNetwork, hasObservation } from './bridge-observation';
 import { refinePrompt } from '@/lib/prompt-refinement';
 import { registerSidePanel } from './side-panel';
@@ -210,7 +209,6 @@ async function startTask(goal: string, tabId: number, options: { autoConfirm?: b
   if (attachments.length) task.attachments = attachments;
   await saveTask(task);
   await ensureContentScript(tabId);
-  await showCursor(tabId).catch(error => console.warn('[cursor] Could not show pointer', error));
 
   runTrackedTask(task, {
     settings,

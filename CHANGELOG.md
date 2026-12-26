@@ -11,6 +11,13 @@ evals.
 
 ## [Unreleased]
 
+## [1.7.5] — 2026-12-09
+
+### Changed
+
+- The agent's on-page pointer is now a round, translucent dot like the iPad trackpad pointer instead of an arrow.
+- The pointer is hidden until the agent moves or clicks, and fades out 1.2 seconds after the last movement. It used to stay on screen for the whole task.
+
 ## [1.7.4] — 2026-12-09
 
 ### Fixed
@@ -269,7 +276,8 @@ plan → act → verify loop, with local and remote model providers, scheduled
 tasks, history with inspectable traces, and an MCP bridge exposing the browser
 as a tool to external agents.
 
-[Unreleased]: https://github.com/KazKozDev/WebOperator/compare/v1.7.4...HEAD
+[Unreleased]: https://github.com/KazKozDev/WebOperator/compare/v1.7.5...HEAD
+[1.7.5]: https://github.com/KazKozDev/WebOperator/compare/v1.7.4...v1.7.5
 [1.7.4]: https://github.com/KazKozDev/WebOperator/compare/v1.7.3...v1.7.4
 [1.7.3]: https://github.com/KazKozDev/WebOperator/compare/v1.7.2...v1.7.3
 [1.7.2]: https://github.com/KazKozDev/WebOperator/compare/v1.7.1...v1.7.2
