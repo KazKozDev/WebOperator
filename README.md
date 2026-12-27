@@ -4,8 +4,6 @@ Ask WebOperator to compare two tabs, collect a list across pages or check a rele
 
 Follow the steps in Chrome’s side panel. You can pause a run, inspect what the agent found and save the answer as a PDF.
 
-[Download the Chrome extension](https://github.com/KazKozDev/WebOperator/releases/latest) · [Build from source](#from-source) · [Connect an MCP client](#connect-an-mcp-client)
-
 ![WebOperator opens the Travel category on Books to Scrape, selects the first book and reports 19 copies in stock](docs/assets/weboperator-live.gif)
 
 Chrome 120+ · Local or hosted models · 45 MCP tools · MIT
